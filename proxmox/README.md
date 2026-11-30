@@ -72,13 +72,22 @@ the host, not from here:
 
 | Dataset | Non-inherited properties |
 | --- | --- |
-| `VM` | `compression=zstd atime=off xattr=sa` |
+| `VM` | `compression=zstd atime=off xattr=sa sync=standard` |
 | `VM/truenas-nas` | `mountpoint=/mnt/NAS recordsize=1M compression=zstd atime=off acltype=posix` |
-| `VM/truenas-nas/s3` | `recordsize=1M` — backs the versitygw LXC (107), i.e. this repo's tfstate; objects are plain files |
-| `VM/truenas-nas/k8s-iscsi{,/s,/v}` | inherits — democratic-csi owns everything below |
+| `VM/truenas-nas/s3` | `recordsize=1M sync=standard` — backs the versitygw LXC (107), i.e. this repo's tfstate; objects are plain files. Keeps sync writes so a crash cannot drop a saved state file or WAL segment |
+| `VM/truenas-nas/k8s-iscsi{,/s,/v}` | inherits — democratic-csi owns everything below (its zvols also set `sync=disabled` themselves) |
 | `NAS-SSD` | `compression=zstd atime=off` |
 | `HDD-20T` | `mountpoint=/HDD-20T recordsize=1M compression=lz4 atime=off primarycache=metadata logbias=throughput sync=disabled` |
 | `HDD-20T/data` | `mountpoint=/mnt/HDD recordsize=1M compression=lz4 atime=off direct=standard primarycache=all` — clients read small parts of large records, so the ARC must keep them |
+
+Sync writes stay on for `VM`, but the kernel sends no cache flushes to the pool's
+870 EVO, the one member without power-loss protection (LINDS-Ansible
+`proxmox_drive_no_flush`, udev rule `62-drive-no-flush.rules`). ZFS acknowledges a
+sync write once it is on all three members and flushed on the two VK0600s: about
+0.35 ms instead of 2.7 ms. A host crash loses nothing; after a power loss ZFS
+rebuilds whatever the 870 EVO lost from the other two members. `HDD-20T` runs
+`sync=disabled`. LINDS-Ansible's `proxmox` role (`proxmox_zfs_datasets`) sets these
+properties.
 
 ARC is capped at 64 GiB with a 16 GiB floor; vdev queue depths and dirty-data
 headroom are raised in `/etc/modprobe.d/zfs.conf`. Snapshots are sanoid's job
