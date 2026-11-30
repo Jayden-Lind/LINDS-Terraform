@@ -72,13 +72,18 @@ the host, not from here:
 
 | Dataset | Non-inherited properties |
 | --- | --- |
-| `VM` | `compression=zstd atime=off xattr=sa` |
+| `VM` | `compression=zstd atime=off xattr=sa sync=disabled` |
 | `VM/truenas-nas` | `mountpoint=/mnt/NAS recordsize=1M compression=zstd atime=off acltype=posix` |
-| `VM/truenas-nas/s3` | `recordsize=1M` — backs the versitygw LXC (107), i.e. this repo's tfstate; objects are plain files |
-| `VM/truenas-nas/k8s-iscsi{,/s,/v}` | inherits — democratic-csi owns everything below |
+| `VM/truenas-nas/s3` | `recordsize=1M sync=standard` — backs the versitygw LXC (107), i.e. this repo's tfstate; objects are plain files. Keeps sync writes so a crash cannot drop a saved state file or WAL segment |
+| `VM/truenas-nas/k8s-iscsi{,/s,/v}` | inherits — democratic-csi owns everything below (its zvols also set `sync=disabled` themselves) |
 | `NAS-SSD` | `compression=zstd atime=off` |
 | `HDD-20T` | `mountpoint=/HDD-20T recordsize=1M compression=lz4 atime=off primarycache=metadata logbias=throughput sync=disabled` |
 | `HDD-20T/data` | `mountpoint=/mnt/HDD recordsize=1M compression=lz4 atime=off direct=standard primarycache=all` — clients read small parts of large records, so the ARC must keep them |
+
+Sync writes are off on `VM` and `HDD-20T`: ZFS acknowledges an `fsync` at once and
+writes the data with the next transaction group (at most 5 s later), so a host
+crash or power loss drops at most those seconds while the pool stays consistent.
+LINDS-Ansible's `proxmox` role (`proxmox_zfs_datasets`) sets these properties.
 
 ARC is capped at 64 GiB with a 16 GiB floor; vdev queue depths and dirty-data
 headroom are raised in `/etc/modprobe.d/zfs.conf`. Snapshots are sanoid's job
