@@ -22,6 +22,8 @@ env:
   TFLINT_VERSION: v0.66.0
   # renovate: datasource=github-releases depName=hashicorp/packer extractVersion=^v(?<version>.+)$
   PACKER_VERSION: 1.16.3
+  # renovate: datasource=docker depName=koalaman/shellcheck
+  SHELLCHECK_VERSION: v0.12.0
 
 jobs:
   terraform:
@@ -88,8 +90,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The image has a fixed version. The shellcheck of the runner changes.
       - name: shellcheck
-        run: shellcheck deploy/linds-tf-deploy packer/scripts/*.sh
+        run: |
+          docker run --rm -v "${PWD}:/mnt" -w /mnt "koalaman/shellcheck:${SHELLCHECK_VERSION}" \
+            deploy/linds-tf-deploy packer/scripts/*.sh
 
       - name: actionlint
         uses: docker://rhysd/actionlint:1.7.12
