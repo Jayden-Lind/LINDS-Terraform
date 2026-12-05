@@ -158,9 +158,10 @@ github_status() { # STATE DESCRIPTION
 }
 
 # The failure alert goes to Alertmanager, which sends it to Discord. It is
-# raised again on every run while the failure stands, each time ending seven
-# hours out: longer than the six hours between the scheduled runs of
-# LINDS-Deploy, so it does not lapse in between. A later deploy that succeeds resolves it (clear_failure).
+# raised again on every run while the failure stands, each time ending 26
+# hours out. On a day with no merge, only the schedule of LINDS-Deploy starts
+# a run, and GitHub can start it many hours late: the alert must not lapse in
+# between. A later deploy that succeeds resolves it (clear_failure).
 raise_alert() { # SUMMARY [START END]
   [[ -s $state_dir/kubeconfig ]] || return 0
   KUBECONFIG=$state_dir/kubeconfig kubectl exec "${alertmanager[@]}" -- \
@@ -168,7 +169,7 @@ raise_alert() { # SUMMARY [START END]
     alertname=LindsTerraformDeployFailed severity=warning \
     --annotation=summary="LINDS-Terraform deploy of ${1:0:500}" \
     --start="${2:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" \
-    --end="${3:-$(date -u -d '+7 hours' +%Y-%m-%dT%H:%M:%SZ)}" > /dev/null 2>&1 ||
+    --end="${3:-$(date -u -d '+26 hours' +%Y-%m-%dT%H:%M:%SZ)}" > /dev/null 2>&1 ||
     log "warning: could not update the alert in Alertmanager"
 }
 
