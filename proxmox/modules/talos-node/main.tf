@@ -58,9 +58,8 @@ resource "proxmox_virtual_environment_vm" "this" {
     type = "l26"
   }
 
-  # Never let a Terraform apply reboot a cluster node as a side effect of a
-  # VM attribute change (bpg defaults this to true). Reboots are done with
-  # talosctl, one node at a time, after cordon and drain.
+  # An apply must not reboot a cluster node. Reboot a node with talosctl, after
+  # a drain.
   reboot_after_update = false
 
   lifecycle {

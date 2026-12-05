@@ -1,30 +1,20 @@
-###############################################################################
-# NFS exports on jd-proxmox-02
+# The NFS exports of jd-proxmox-02. Terraform writes /etc/exports and nothing
+# else on the host.
 #
-# Scope is deliberately narrow: this manages /etc/exports and nothing else.
-#
-# ZFS pools, datasets and their properties are NOT managed by Terraform. They
-# hold live data, they were built by hand, and there is no provider that can
-# touch them safely - a reconciler with `zfs create` and `zfs set` in it is far
-# more blast radius than the problem deserves. The current layout is documented
-# in README.md for reference only; change it with `zfs` on the host.
-#
-# The exports below replace the shares that used to live on the jd-truenas-01
-# VM before the 2026-05-24 migration.
-###############################################################################
+# NOTE: Terraform does not manage the ZFS pools or datasets. Change them with
+# `zfs` on the host. README.md shows the layout.
 
 locals {
   nfs_exports = {
     "/mnt/NAS" = {
-      # VM/truenas-nas. General-purpose share: LAN, k8s storage VLAN, the LINDS
-      # site across the tunnel, and the torrent VLAN.
+      # VM/truenas-nas: for the LAN, the storage VLAN, the LINDS site and the
+      # torrent VLAN.
       clients = ["10.0.50.0/24", "10.0.53.0/24", "10.3.1.0/24", "10.0.36.0/24"]
       options = "sec=sys,rw,no_root_squash,insecure,no_subtree_check"
     }
 
     "/mnt/HDD" = {
-      # HDD-20T/data. Bulk media; everything is squashed to root rather than
-      # trying to keep uids consistent across clients.
+      # HDD-20T/data, the media. Each client acts as root.
       clients = ["10.0.53.0/24", "10.0.50.0/24"]
       options = "sec=sys,rw,anonuid=0,anongid=0,all_squash,insecure,no_subtree_check"
     }

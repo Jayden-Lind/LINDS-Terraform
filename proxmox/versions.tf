@@ -2,9 +2,8 @@ terraform {
   # 1.10+ for the S3 backend's use_lockfile.
   required_version = ">= 1.10"
 
-  # State lives in the versitygw S3 gateway running as LXC 107 on
-  # jd-proxmox-02. That container is deliberately NOT managed from this root
-  # module - see ../bootstrap/README.md for why and how it is managed instead.
+  # The state is in the S3 gateway on jd-s3-01 (LXC 107). ../bootstrap manages
+  # that container: see ../bootstrap/README.md.
   backend "s3" {
     bucket = "tfstate"
     endpoints = {
@@ -12,10 +11,9 @@ terraform {
     }
     key = "linds.tfstate"
 
-    # versitygw rejects a signature for any region but its own (MinIO took
-    # anything, and this used to say "main").
+    # versitygw accepts a signature only for its own region.
     region = "us-east-1"
-    # S3-native locking: linds.tfstate.tflock, created with If-None-Match.
+    # The lock is the object linds.tfstate.tflock.
     use_lockfile = true
 
     skip_credentials_validation = true

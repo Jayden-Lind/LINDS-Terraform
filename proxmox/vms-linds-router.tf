@@ -1,38 +1,17 @@
-###############################################################################
-# LINDS-Router-01 (114) - the LINDS router, Debian 13. It replaced LINDS-VyOS
-# (VM 101) on 2026-11-06.
+# LINDS-Router-01 (114): the LINDS router, Debian 13. The same build as
+# JD-Router-01 (vms-jd-router.tf), with virtio NICs: vmbr0 (eno2) is the LAN
+# trunk and vmbr1 (eno1) is the WAN.
 #
-# The same build as JD-Router-01 (vms-jd-router.tf), on linds-proxmox-01:
+# The guest names its interfaces by MAC (LINDS-Ansible
+# roles/router/files/linds), so the order of the devices does not matter.
 #
-#   * Debian genericcloud image imported straight into the disk through the
-#     API (disk.import_from is create-only, so a refreshed image never touches
-#     the running guest).
-#   * Built beside the router it replaced. A management NIC on VLAN 300
-#     (10.3.1.250, gateway LINDS-VyOS at 10.3.1.1) carried the Ansible build
-#     with the LAN and WAN NICs link-down; the cutover swapped the three
-#     links, and that is how they are recorded below.
-#   * Both data NICs are virtio: vmbr0 (eno2, the LAN trunk, every VLAN) and
-#     vmbr1 (eno1, the WAN). There is no SR-IOV here.
-#
-# The guest names its interfaces by MAC (systemd .link files in LINDS-Ansible
-# roles/router/files/linds), so Proxmox device order is irrelevant to the
-# config. The MACs are this VM's own, not LINDS-VyOS's.
-#
-# LINDS-VyOS (VM 101) was made by hand and was never in this state. It was
-# deleted on 2026-11-06. Its last backup is in `local`:
-# vzdump-qemu-101-2026_11_06-21_54_49.vma.zst.
-#
-# Apply with targets, as always in this module (README, "Usage"):
+# Apply with targets (README.md):
 #   terraform apply \
 #     -target=proxmox_storage_directory.linds_local \
 #     -target=proxmox_virtual_environment_vm.linds_router
-###############################################################################
 
-# The one storage registration on linds-proxmox-01 that this module owns, and
-# only because the router needs two content types the hand-made entry lacks:
-# "import" (the cloud image, see storage.tf for jd-proxmox-02's) and
-# "snippets" (the cloud-init file below). The directory and everything in it
-# are untouched; this is the `content` line of /etc/pve/storage.cfg.
+# The content types of the `local` storage of linds-proxmox-01. The router
+# needs "import" for the cloud image and "snippets" for cloud-init.
 resource "proxmox_storage_directory" "linds_local" {
   provider = proxmox.linds
 
@@ -50,8 +29,8 @@ resource "proxmox_virtual_environment_download_file" "debian_cloud_linds" {
   node_name    = local.nodes.linds.name
   file_name    = "debian-13-genericcloud-amd64.qcow2"
   url          = "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2"
-  # "latest" moves; the stored file is only read at VM create time, so the
-  # provider must not re-download (and fail on a checksum change) every plan.
+  # "latest" moves. The file is read only at VM create time, so do not download
+  # it again at each plan.
   overwrite           = false
   overwrite_unmanaged = true
 }
@@ -63,16 +42,14 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
   tags      = ["router"]
   node_name = local.nodes.linds.name
 
-  # The genericcloud image has no guest agent; cloud-init installs it on the
-  # first boot, so the first apply waits up to this long for it to appear.
+  # cloud-init installs the guest agent at the first boot, so the first apply
+  # waits for it.
   agent {
     enabled = true
     timeout = "5m"
   }
 
-  # Four cores on NUMA node 0, where the two NICs of the host are
-  # (local.linds_numa in locals.tf). The flags are the fleet's: the Talos
-  # workers on this host run with the same list.
+  # Four cores on NUMA node 0, where the NICs of the host are (locals.tf).
   cpu {
     type         = "host"
     architecture = "x86_64"
@@ -81,10 +58,9 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
     affinity     = local.linds_numa[0]
   }
 
-  # 6 GiB against VyOS's 4, as JD-Router-01: this router runs Suricata, which
-  # VyOS here did not, and the unit's MemoryMax (LINDS-Ansible
-  # roles/router/files/etc/systemd/system/suricata.service.d/memory.conf) is
-  # sized against this figure. Raise the two together.
+  # 6 GiB. The MemoryMax of Suricata in LINDS-Ansible
+  # (roles/router/files/etc/systemd/system/suricata.service.d/memory.conf) is
+  # set for this value. Change the two together.
   memory {
     dedicated = 6144
     floating  = 0 # ballooning off
@@ -96,15 +72,14 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
   scsi_hardware = "virtio-scsi-single"
   boot_order    = ["scsi0"]
 
-  # Site router. Attribute writes must never restart it.
+  # A change of an attribute must not restart the router.
   reboot_after_update = false
 
-  # Proxmox refuses to remove this VM or its disks (web UI, `qm destroy`).
-  # To restore a backup over it, first run `qm set 114 --protection 0`.
+  # Proxmox refuses to remove this VM or its disks. To restore a backup over
+  # it, first run `qm set 114 --protection 0`.
   protection = true
 
-  # First up: the other guests on this host need it for DHCP, DNS and the
-  # tunnel to JD.
+  # First to start: the other guests need it for DHCP, DNS and the tunnel.
   startup {
     order = "1"
   }
@@ -115,9 +90,8 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
     pre_enrolled_keys = false # no secure boot
   }
 
-  # Proxmox web serial console (`qm terminal 114`) - the cloud image already
-  # boots with console=ttyS0 on its kernel command line. This is the way in
-  # when the network is the thing that is broken.
+  # The serial console of the Proxmox web UI (`qm terminal 114`). Use it when
+  # the network does not work.
   serial_device {
     device = "socket"
   }
@@ -137,9 +111,8 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
     datastore_id = local.datastores.linds
     interface    = "ide2"
 
-    # Build-time address for the management NIC (net0). cloud-init applies it
-    # on the first boot only; from the second, systemd-networkd has it from
-    # LINDS-Ansible (30-mgmt0.network), which must say the same.
+    # The address of the management NIC for the first boot. After that,
+    # LINDS-Ansible sets the same address (30-mgmt0.network).
     ip_config {
       ipv4 {
         address = "10.3.1.250/24"
@@ -154,10 +127,8 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
     user_data_file_id = proxmox_virtual_environment_file.linds_router_cloud_config.id
   }
 
-  # net0 - management, VLAN 300 (servers): what the router was built through.
-  # Link-down since the cutover (the guest's own lan0.300 holds 10.3.1.1 on
-  # this very network) and kept in the list rather than removed, so the two
-  # NICs below keep their numbers.
+  # net0: the management NIC on VLAN 300. Its link is down. It stays in the
+  # list so that the two NICs below keep their numbers.
   network_device {
     bridge       = "vmbr0"
     model        = "virtio"
@@ -167,8 +138,8 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
     disconnected = true # since the cutover; see lifecycle
   }
 
-  # net1 - LAN trunk. No vlan_id: untagged 192.168.6.0/24 plus tagged
-  # 36/80/110/300, exactly as LINDS-VyOS's net0.
+  # net1: the LAN trunk, untagged 192.168.6.0/24 and the tagged VLANs 36, 80,
+  # 110 and 300.
   network_device {
     bridge       = "vmbr0"
     model        = "virtio"
@@ -178,7 +149,7 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
     disconnected = false # since the cutover; see lifecycle
   }
 
-  # net2 - WAN (vmbr1 = eno1, the NBN port), as LINDS-VyOS's net1.
+  # net2: the WAN (vmbr1 = eno1, the NBN port).
   network_device {
     bridge       = "vmbr1"
     model        = "virtio"
@@ -198,9 +169,8 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
     ignore_changes = [
       # The image is only read at create time.
       disk[0].import_from,
-      # Which links are up is set on the host (`qm set 114 --netN`). The
-      # values above record the state since the cutover; an apply does not
-      # enforce them, so it cannot take the site's LAN or WAN down.
+      # `qm set 114 --netN` on the host sets which links are up. An apply does not
+      # change them, so it cannot stop the LAN or the WAN of the site.
       network_device[0].disconnected,
       network_device[1].disconnected,
       network_device[2].disconnected,
@@ -208,20 +178,8 @@ resource "proxmox_virtual_environment_vm" "linds_router" {
   }
 }
 
-###############################################################################
-# LINDS-Router-01 cloud-init
-#
-# Deliberately minimal, and the same as JD-Router-01's: identity, one user
-# with the fleet SSH key, the guest agent, and the Python that Ansible needs.
-# Everything else - networking, nftables, FRR, strongSwan, kea, pdns,
-# Suricata - is LINDS-Ansible roles/router, so the box stays re-runnable and
-# drift-checkable and no WireGuard or IPsec secret ever lands on the `local`
-# datastore.
-#
-# The 99-disable-network-config.cfg file takes effect on the SECOND boot: this
-# first boot still applies the Proxmox-generated static address on net0 (that
-# is how Ansible gets in), after which systemd-networkd owns every interface.
-###############################################################################
+# The cloud-init of LINDS-Router-01, the same as that of JD-Router-01
+# (vms-jd-router.tf).
 
 resource "proxmox_virtual_environment_file" "linds_router_cloud_config" {
   provider = proxmox.linds

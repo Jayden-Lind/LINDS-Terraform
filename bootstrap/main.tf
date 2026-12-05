@@ -1,20 +1,9 @@
-###############################################################################
-# jd-s3-01 (LXC 107) - S3 backend for ../proxmox
+# jd-s3-01 (LXC 107): the S3 backend of ../proxmox. It runs versitygw from an
+# OCI image, over /mnt/NAS/s3 (dataset VM/truenas-nas/s3). The address is
+# http://10.0.53.20:9000 (jd-s3-01.linds.com.au), and the web UI is on :9002.
 #
-# An unprivileged, OCI-image-based container running versitygw (Versity S3
-# Gateway, image docker.io/versity/versitygw) over /mnt/NAS/s3 (dataset
-# VM/truenas-nas/s3, daily sanoid snapshots, pulled to linds-truenas-01).
-# Reachable at http://10.0.53.20:9000, published as jd-s3-01.linds.com.au;
-# web UI on :9002.
-#
-# The posix backend stores every object as an ordinary file under
-# /mnt/NAS/s3/buckets/<bucket>/<key>, metadata in xattrs, so a snapshot or the
-# LINDS replica can be read without a running gateway. Accounts for the
-# clients live in /mnt/NAS/s3/iam/users.json (internal IAM, plain text, 0600).
-#
-# It replaced MinIO (LXC 106, archived upstream) on 2026-10-17 and took over
-# that container's address and MAC, so no client or ARP cache had to change.
-###############################################################################
+# Each object is a file under /mnt/NAS/s3/buckets/<bucket>/<key>. The accounts
+# of the clients are in /mnt/NAS/s3/iam/users.json.
 
 resource "proxmox_virtual_environment_container" "s3" {
   vm_id       = 107
@@ -45,8 +34,8 @@ resource "proxmox_virtual_environment_container" "s3" {
   initialization {
     hostname = "jd-s3-01"
 
-    # The image's own entrypoint; it builds the versitygw command line from
-    # the VGW_* variables below.
+    # The entrypoint of the image. It makes the versitygw command line from the
+    # VGW_* variables below.
     entrypoint = "/usr/local/bin/docker-entrypoint.sh"
 
     dns {
@@ -66,9 +55,9 @@ resource "proxmox_virtual_environment_container" "s3" {
     size         = 4
   }
 
-  # The data directory, bind-mounted from the ZFS dataset. No `size` - a bind
-  # mount has no volume of its own, and setting one forces replacement.
-  # Owned by uid/gid 100000 on the host, i.e. root in the container.
+  # The data directory, a bind mount of the ZFS dataset. Do not set `size`: it
+  # forces a replacement. The owner on the host is uid 100000, root in the
+  # container.
   mount_point {
     volume = "/mnt/NAS/s3"
     path   = "/data"
@@ -89,22 +78,15 @@ resource "proxmox_virtual_environment_container" "s3" {
     VGW_BACKEND_ARG = "/data/buckets"
     VGW_IAM_DIR     = "/data/iam"
     VGW_PORT        = ":9000"
-    # Every SigV4 request must be signed for exactly this region (unlike
-    # MinIO, which ignored it). Loki, the barman plugin and the ../proxmox
-    # backend are all set to us-east-1.
+    # Each request must be signed for this region. Loki, the barman plugin and
+    # the backend of ../proxmox use us-east-1.
     VGW_REGION     = "us-east-1"
     VGW_HEALTH     = "/health"
     VGW_QUIET      = "true"
     VGW_KEEP_ALIVE = "true"
 
-    # By default each object is written as an O_TMPFILE and published with
-    # linkat(), which on ZFS waits for the transaction group to sync: ~33 ms
-    # per object, serialised, so small objects topped out at ~25-30/s however
-    # many clients wrote at once (measured 2026-10-17). A named temp file +
-    # rename() costs ~0.02 ms. FSYNC then makes each acknowledged object
-    # durable through the ZIL (7 ms alone, ~490 objects/s at 16 in parallel),
-    # which the slow linkat had been providing as a side effect - barman
-    # deletes a WAL segment once the store has acknowledged it.
+    # Write each object as a named file and rename it: the default (O_TMPFILE and
+    # linkat) is slow on ZFS. FSYNC makes each object durable before the answer.
     VGW_DISABLE_OTMP = "true"
     VGW_FSYNC        = "true"
 
@@ -117,15 +99,12 @@ resource "proxmox_virtual_environment_container" "s3" {
   }
 
   lifecycle {
-    # Deleting this container destroys the Terraform state for every other
-    # module in this repo. It does not get replaced by accident.
+    # WARNING: This container has the Terraform state of ../proxmox. Do not
+    # destroy it.
     prevent_destroy = true
 
-    # This is an OCI-image container, so there is no template file to point
-    # `operating_system.template_file_id` at - but the provider requires that
-    # argument whenever the block is present, and omitting the block reads as
-    # "remove the OS", which forces replacement. Ignoring it is the only way to
-    # express "this was created from an OCI image and never changes".
+    # The container comes from an OCI image, so there is no template file. Without
+    # this line, the provider forces a replacement.
     ignore_changes = [operating_system]
   }
 }
