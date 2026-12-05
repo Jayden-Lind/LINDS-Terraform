@@ -137,9 +137,8 @@ resource "proxmox_virtual_environment_vm" "jd_router" {
   }
 
   lifecycle {
-    # Off until cutover so the build can be torn down and redone. Every other
-    # guest in this file has it on; flip it when this becomes the router.
-    prevent_destroy = false
+    # The router of the site: an apply must not destroy it.
+    prevent_destroy = true
     # The image is only read at create time.
     ignore_changes = [disk[0].import_from]
   }
