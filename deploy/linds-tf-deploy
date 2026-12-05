@@ -158,9 +158,9 @@ github_status() { # STATE DESCRIPTION
 }
 
 # The failure alert goes to Alertmanager, which sends it to Discord. It is
-# raised again on every timer run while the failure stands, each time ending
-# seven hours out: longer than the six hours between runs, so it does not
-# lapse in between. A later deploy that succeeds resolves it (clear_failure).
+# raised again on every run while the failure stands, each time ending seven
+# hours out: longer than the six hours between the scheduled runs of
+# LINDS-Deploy, so it does not lapse in between. A later deploy that succeeds resolves it (clear_failure).
 raise_alert() { # SUMMARY [START END]
   [[ -s $state_dir/kubeconfig ]] || return 0
   KUBECONFIG=$state_dir/kubeconfig kubectl exec "${alertmanager[@]}" -- \
@@ -671,7 +671,7 @@ read -r -d '' preview_jq <<'JQ' || true
        elif ($m.steps | length) > 0 or ($m.talos | length) > 0 then
          "**NOTE:** `main` has changes that the deploy has not applied yet. The next deploy applies them too.", ""
        else empty end),
-      "The deploy looks for merges every six hours. To deploy at once after the merge, run `systemctl --user start linds-tf-deploy.service` on jd-jump-01.",
+      "A merge starts the deploy.",
       "",
       "The full plans are in `~/.local/state/linds-tf-preview/logs/` on jd-jump-01. The preview runs again when the pull request or `main` changes. See `deploy/README.md`."
     ] | .[]
@@ -736,7 +736,7 @@ run_previews() {
   main_sha=$LINDS_TF_PREVIEW_MAIN
   previews=$state_dir/previews.json
   [[ -s $previews ]] || echo '{}' > "$previews"
-  # The timer starts the next poll from this clone: from main's script.
+  # The next run starts from this clone: from main's script.
   git -C "$repo" checkout --quiet --force --detach "$main_sha"
   numbers=$(gh api "repos/$github_repo/pulls?state=open&per_page=100" \
     --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | .number')
@@ -758,7 +758,7 @@ run_previews() {
   find "$state_dir/logs" -type f -mtime +30 -delete 2> /dev/null || true
 }
 
-# Runs from the timer: takes the lock, fetches, and hands over to a copy of
+# The entry point of the previews: takes the lock, fetches, and hands over to a copy of
 # main's script. The pull requests' own scripts never run here.
 launch_previews() {
   local copy main
@@ -771,7 +771,7 @@ launch_previews() {
   fi
   [[ -d $repo/.git ]] || git clone --quiet "$repo_url" "$repo"
   if ! git -C "$repo" fetch --quiet --prune origin; then
-    log "Cannot fetch from GitHub; the next poll tries again."
+    log "Cannot fetch from GitHub; the next run tries again."
     exit 1
   fi
   main=$(git -C "$repo" rev-parse --verify "origin/main^{commit}")
@@ -782,7 +782,7 @@ launch_previews() {
 
 # --- entry points -----------------------------------------------------------
 
-# Runs from the systemd timer: takes the lock, fetches, and if the target
+# The entry point of the deploy: takes the lock, fetches, and if the target
 # commit is new, hands over to that commit's own copy of this script.
 launch() {
   local copy failed_sha failed_why
@@ -875,7 +875,7 @@ run() {
   trap 'fail "Stopped by a signal while $stage"' INT TERM
 
   stage="checking out ${sha:0:7}"
-  # A dry run puts back what was checked out: the timer starts the script from
+  # A dry run puts back what was checked out: the next run starts the script from
   # this clone, and an older branch has no deploy/ in it.
   restore=$(git -C "$repo" rev-parse --verify --quiet HEAD || true)
   git -C "$repo" checkout --quiet --force --detach "$sha"

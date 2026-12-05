@@ -1,10 +1,11 @@
 # deploy
 
 Merging to `main` applies the Talos and Cilium parts of [`proxmox/`](../proxmox/)
-to the cluster. [`linds-tf-deploy`](linds-tf-deploy) runs on `jd-jump-01` from a
-systemd user timer: every six hours it fetches `main`, and when there is a
-commit it has not deployed, it runs the README's
-[Talos procedure](../README.md#talos) in order:
+to the cluster. The workflow [`Deploy`](../.github/workflows/deploy.yaml)
+starts [`linds-tf-deploy`](linds-tf-deploy) on `jd-jump-01`, through the
+runner of the private repository LINDS-Deploy. The script gets `main`. When
+there is a commit that it has not deployed, it does these steps in order.
+The same steps [by hand](#the-same-steps-by-hand) are at the end of this page.
 
 1. Control plane machine config (`-target=talos_machine_configuration_apply.controlplane`).
 2. Worker machine configs, both sites.
@@ -44,8 +45,8 @@ Before you merge, each pull request shows what the merge does. See
 
 ## Previews of pull requests
 
-Every five minutes, `linds-tf-deploy --previews` looks at the open pull
-requests. It previews a pull request from a branch of this repository. It
+When a pull request or `main` changes, `linds-tf-deploy --previews` looks at
+the open pull requests. It previews a pull request from a branch of this repository. It
 never previews a pull request from a fork.
 
 For each pull request, it does these steps:
@@ -95,18 +96,18 @@ runs.
 - **Check that Talos supports a new Kubernetes minor.** Merging is deploying,
   so check the support matrix before merging one (see `renovate.json5`).
 
-## Why a timer, not GitHub Actions
+## Why the runner is in a private repository
 
-The deploy has to run inside the network: the state backend, both Proxmox
-APIs and the Talos API are only reachable from the LAN. That rules out
-GitHub's hosted runners.
+The deploy must run inside the network: the state backend, both Proxmox APIs
+and the Talos API are only reachable from the LAN. So it runs on a GitHub
+Actions runner on `jd-jump-01`.
 
-The repository is public, which rules out a self-hosted runner. On a public
-repository, a runner takes jobs from any workflow a fork's pull request brings,
-once that run is approved. That runner would sit on the one machine holding
-root to both sites, and every run's log would be public. The timer only ever
-runs what is on `main`. It needs nothing from GitHub but a fetch, and its logs
-stay on the box.
+This repository is public. On a public repository, a pull request from a fork
+can ask for a self-hosted runner, and each job log is public. So the runner
+belongs to the private repository LINDS-Deploy, and the workflow `Deploy` of
+this repository only starts a workflow there. Its token can do nothing else,
+and that workflow always deploys `main`. No secret of the hosts is at GitHub.
+See the README of LINDS-Deploy.
 
 The `talos_machine` resource in provider 0.12 can upgrade nodes inside a
 `terraform apply`. It is not used for two reasons. It applies config in
@@ -117,26 +118,22 @@ PodDisruptionBudget.
 
 ## Install
 
-On `jd-jump-01`, as `jayden` (user lingering is already on):
+1. Install the runner. See the README of LINDS-Deploy.
+2. On `jd-jump-01`, as `jayden`, make the clone of the deploy and the clone of
+   the previews, and install the two units:
 
-```shell
-git clone https://github.com/Jayden-Lind/LINDS-Terraform.git ~/.local/state/linds-tf-deploy/repo
-mkdir -p ~/.config/systemd/user
-cp ~/.local/state/linds-tf-deploy/repo/deploy/systemd/linds-tf-deploy.{service,timer} ~/.config/systemd/user/
-systemctl --user daemon-reload
+   ```shell
+   git clone https://github.com/Jayden-Lind/LINDS-Terraform.git ~/.local/state/linds-tf-deploy/repo
+   git clone https://github.com/Jayden-Lind/LINDS-Terraform.git ~/.local/state/linds-tf-preview/repo
+   mkdir -p ~/.config/systemd/user
+   cp ~/.local/state/linds-tf-deploy/repo/deploy/systemd/linds-tf-{deploy,preview}.service ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   ```
 
-~/.local/state/linds-tf-deploy/repo/deploy/linds-tf-deploy --dry-run   # read what it would do
-systemctl --user enable --now linds-tf-deploy.timer
-```
-
-For the previews of pull requests, a second clone and timer:
-
-```shell
-git clone https://github.com/Jayden-Lind/LINDS-Terraform.git ~/.local/state/linds-tf-preview/repo
-cp ~/.local/state/linds-tf-preview/repo/deploy/systemd/linds-tf-preview.{service,timer} ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now linds-tf-preview.timer
-```
+3. Read what a deploy would do:
+   `~/.local/state/linds-tf-deploy/repo/deploy/linds-tf-deploy --dry-run`
+4. Put the secret `DEPLOY_TOKEN` in the environment `deploy` of this
+   repository. See the README of LINDS-Deploy.
 
 It reads `~/LINDS-Terraform/proxmox/terraform.tfvars` and `backend.conf`
 (override with `LINDS_TF_DEPLOY_TFVARS` / `LINDS_TF_DEPLOY_BACKEND_CONFIG` in
@@ -153,18 +150,18 @@ The first run deploys whatever `main` is. When the cluster already matches
 | To | Do |
 | --- | --- |
 | Watch a deploy | `journalctl --user -t linds-tf-deploy -f` (by identifier: `-u` misses the lines short-lived commands print, which journald cannot tie to the unit once they exit) |
-| See how it went | The `deploy/proxmox` status on the commit in GitHub: the current step while it runs, then the result |
+| See how it went | The `deploy/proxmox` status on the commit in GitHub: the current step while it runs, then the result. The runs are on the Actions page of LINDS-Deploy |
 | Get told when it fails | Nothing to do: `LindsTerraformDeployFailed` goes to Discord through Alertmanager. It keeps firing while the latest commit's deploy stands failed, and resolves when a later deploy succeeds |
 | See what a merge would do | The comment and the `preview/proxmox` status on the pull request. By hand: `~/.local/state/linds-tf-deploy/repo/deploy/linds-tf-deploy --dry-run [--ref <branch>]` (a branch or a PR's head, e.g. `renovate/cilium-1.x`) |
 | Preview the pull requests now | `systemctl --user start linds-tf-preview.service` |
 | Preview all pull requests again | `systemctl --user start linds-tf-preview.service` after `rm ~/.local/state/linds-tf-preview/previews.json` |
 | Read the log of the previews | `journalctl --user -t linds-tf-preview -f`. The full plans are in `~/.local/state/linds-tf-preview/logs/` |
-| Deploy now instead of at the next check (up to six hours) | `systemctl --user start linds-tf-deploy.service` |
+| Deploy now | `gh workflow run deploy.yaml -R Jayden-Lind/LINDS-Deploy -f repository=LINDS-Terraform`, or `systemctl --user start linds-tf-deploy.service` on `jd-jump-01` |
 | Pause it | `touch ~/.local/state/linds-tf-deploy/paused` (survives reboots; dry runs still work). `rm` it to resume |
 | Retry a failed commit, after fixing the cause | `~/.local/state/linds-tf-deploy/repo/deploy/linds-tf-deploy --retry`. A new commit on `main` retries by itself |
 
-A run that finds nothing new exits at once. A failed commit is not retried by
-the timer. A run stopped part-way, by a reboot of the box or a `systemctl
+A run that finds nothing new exits at once. A later run does not try a failed
+commit again. Each six hours, LINDS-Deploy starts a run by itself. A run stopped part-way, by a reboot of the box or a `systemctl
 stop`, leaves any node mid-upgrade to finish by itself. The next run waits for
 the cluster to be healthy, and stops with an alert if a node is still
 cordoned.
@@ -186,3 +183,163 @@ terraform -chdir=proxmox show -json /tmp/x.tfplan |
 ```
 
 It prints one line for each change the deploy would refuse.
+
+## The same steps by hand
+
+Use this procedure when the deploy cannot run. Run the commands in the root
+of the repository.
+
+### Applying machine config and Cilium changes
+
+Three targeted applies, in this order:
+
+```shell
+# 1. control plane: machine config, and on a Kubernetes bump the API server,
+#    controller-manager and scheduler
+terraform -chdir=proxmox apply -target=talos_machine_configuration_apply.controlplane
+
+# 2. workers
+terraform -chdir=proxmox apply \
+  -target=talos_machine_configuration_apply.worker \
+  -target=talos_machine_configuration_apply.worker_linds
+
+# 3. Cilium release and its BGP / LB custom resources
+terraform -chdir=proxmox apply \
+  -target=helm_release.cilium -target=null_resource.cilium_bgp_config
+```
+
+Nothing reboots. Steps 1 and 2 restart the kubelet when its image changes, and
+step 1 restarts the control plane pods on a Kubernetes bump, which is why it
+goes first: kubelets must not run ahead of the API server. The targets pull in
+what they depend on — the image factory schematic, the boot ISO and the VMs'
+cdrom — and refresh the `talos_installer_images` output. Step 3 depends on the
+control plane config, so it cannot run before step 1.
+
+Use the targets rather than a bare `terraform apply`. An untargeted apply acts
+on every guest in this module, including whatever else has drifted, and not
+every VM sets `reboot_after_update = false`. Read `terraform plan` first if
+you do want one.
+
+The Cilium agents roll two at a time. Pulling the new images beforehand keeps
+that short, but do it one node at a time on the JD site: the node disks and
+etcd share one pool, and seven nodes pulling at once has stalled etcd long
+enough for Talos to restart the API server.
+
+```shell
+talosctl --nodes 10.0.53.201 image pull --namespace cri quay.io/cilium/cilium:v1.20.2
+```
+
+### Upgrading the machine image on running nodes
+
+Talos upgrades are in-place via `talosctl upgrade`. The installer image is a
+schematic ID plus a version; both come from Terraform.
+
+Bump `local.talos_version` in `proxmox/talos.tf` and run steps 1 and 2 above
+first. That rewrites the installer reference in each node's config, downloads
+the new boot ISO, and updates the output the next command reads.
+
+Use a `talosctl` from the minor release the cluster is running now (`talosctl
+version` prints both sides), which is what Sidero recommends for upgrades.
+
+```shell
+cd proxmox/
+terraform output -json talos_installer_images
+```
+
+That prints the exact image reference per CPU vendor — `amd` for the JD nodes
+(EPYC 7B13 / Zen 3), `intel` for the LINDS nodes (Xeon E5 v4 / Broadwell).
+The two are currently the same image; see `proxmox/talos-schematic.tf`.
+
+Workers first, control plane last:
+
+```shell
+export TALOSCONFIG=proxmox/talosconfig
+AMD=$(terraform -chdir=proxmox output -json talos_installer_images | jq -r .amd)
+INTEL=$(terraform -chdir=proxmox output -json talos_installer_images | jq -r .intel)
+
+for node in 10.0.53.201 10.0.53.202 10.0.53.203 10.0.53.204; do
+  talosctl upgrade --nodes $node --image "$AMD" --wait
+done
+
+for node in 10.3.1.100 10.3.1.101; do
+  talosctl upgrade --nodes $node --image "$INTEL" --wait
+done
+
+talosctl upgrade --nodes 10.0.53.200 --image "$AMD" --wait
+```
+
+Verify:
+
+```shell
+talosctl version --nodes 10.0.53.200,10.0.53.201,10.0.53.202,10.0.53.203,10.0.53.204,10.3.1.100,10.3.1.101
+```
+
+`talosctl upgrade` cordons and drains each node first (5 minute drain timeout).
+The CNPG primary is protected by a PodDisruptionBudget that blocks its eviction,
+so switch it to the other instance before draining its node:
+
+```shell
+kubectl cnpg promote linds-postgres <other-instance> -n postgresql-linds
+```
+
+If an upgrade stops at `error pulling upgrade image`, the node could not reach
+the image factory in time and is still on the old version, untouched. Pull the
+installer onto it and run the upgrade again:
+
+```shell
+talosctl --nodes $node image pull --namespace system "$AMD"
+```
+
+Vault is sealed again whenever its pod restarts, which a drain of its node
+does. It needs unsealing by hand afterwards.
+
+To move to a new Talos release, bump `local.talos_version` in
+`proxmox/talos.tf` and re-run the above. Note that the schematic ID is a hash of
+the kernel-arg list in `proxmox/talos-schematic.tf` — changing that list changes
+the image on every node.
+
+### VM hardware changes need a cold start
+
+CPU flags, cores, memory and the like are read when QEMU starts. The Talos VMs
+set `reboot_after_update = false`, so `terraform apply` records such a change
+as *pending* and restarts nothing. A reboot from inside the guest — `talosctl
+reboot`, or the one `talosctl upgrade` performs — keeps the same QEMU process
+and does not pick it up. The VM has to be powered off and started again.
+
+Shut the node down from Talos and start it from Proxmox. `qm reboot` does the
+same in one command, but for the Talos VMs it has failed more often than not
+(`VM quit/powerdown failed` in the task log), and a failed `qm reboot` leaves
+the VM off.
+
+```shell
+terraform -chdir=proxmox output vm_ids       # node name -> VMID
+qm pending 102                               # on the Proxmox host: what is waiting
+
+kubectl drain talos-worker-01 --ignore-daemonsets --delete-emptydir-data
+talosctl --nodes 10.0.53.201 shutdown --force --wait   # --force: already drained
+qm status 102                                # wait for "stopped"
+qm start 102
+kubectl wait --for=condition=Ready node/talos-worker-01 --timeout=10m
+kubectl uncordon talos-worker-01
+```
+
+One node at a time, moving the CNPG primary first as above. To combine it with
+a Talos upgrade under a single drain, run `talosctl upgrade --drain=false`
+between the `kubectl wait` and the `uncordon`.
+
+A pending change also lands by itself the next time the Proxmox host is
+rebooted. To confirm the CPU flags in `locals.tf` (`guest_cpu_flags`) are live:
+
+```shell
+talosctl --nodes 10.0.53.201 read /proc/cpuinfo | grep -m1 -ow pcid
+```
+
+### Destroying Talos VMs
+
+```shell
+terraform destroy \
+  -target=module.talos_cp_jd \
+  -target=module.talos_workers_jd
+```
+
+Run it twice; reboot nodes after the second run.
