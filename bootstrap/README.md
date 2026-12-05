@@ -5,11 +5,6 @@ S3 gateway that serves the S3 backend everything else stores its Terraform
 state in. It also holds the CNPG barman backups (`postgresql-backup`) and
 Loki's chunks (`loki-chunks`, `loki-ruler`).
 
-It replaced MinIO (LXC 106, `jd-minio-01`) on 2026-10-17: MinIO's community
-edition was archived upstream and its last image dates from 2025-09-07. The new
-container took over 10.0.53.20 and MinIO's MAC address, so clients only saw the
-server change.
-
 ## Why this is a separate root module
 
 `../proxmox` keeps its state in a bucket served by this container, which runs on
@@ -38,20 +33,15 @@ anything that would remove it rather than doing it and telling you afterwards.
   restored with plain file tools, from a snapshot or from the LINDS replica.
 - `/data/iam/users.json` — the internal IAM: one account per client, each the
   owner of its own bucket(s). Plain text, mode 0600.
-- Objects are written to a named temp file and published with `rename()`,
-  then fsynced (`VGW_DISABLE_OTMP`, `VGW_FSYNC`). The default, an `O_TMPFILE`
-  published with `linkat()`, waits for a ZFS transaction-group sync on every
-  object: 33 ms each, serialised, so small objects stalled at ~25–30/s. With
-  rename + fsync a PUT takes ~7 ms and parallel writers reach ~490 objects/s,
-  and an acknowledged object is still on disk.
+- Each object is written to a named file, renamed and synced
+  (`VGW_DISABLE_OTMP`, `VGW_FSYNC`). The default of versitygw is slow on ZFS.
 - Snapshots: sanoid, `VM/truenas-nas` recursive, **daily only, 14 kept**
   (`template_ssd_short`). linds-truenas-01 pulls the dailies every night, so the
   off-site copy is 14–38 h behind.
 
-Every request must be SigV4-signed for region **`us-east-1`** (`VGW_REGION`).
-MinIO ignored the region; versitygw answers anything else with
-`AuthorizationHeaderMalformed`. Loki sets it explicitly, the barman plugin
-(boto3) uses it by default, and `../proxmox` sets it in its backend block.
+Each request must be signed for the region **`us-east-1`** (`VGW_REGION`).
+versitygw answers a different region with `AuthorizationHeaderMalformed`.
+Loki, the barman plugin and the backend of `../proxmox` use `us-east-1`.
 
 ## Accounts
 
