@@ -84,8 +84,7 @@ runs.
 
 - **Any other change in `proxmox/`.** At the end of each deploy it plans
   everything without targets, applies none of it, and logs what is left for a
-  manual apply. It never runs an untargeted apply. Today one would replace
-  JD-Jump-01, the machine the deploy runs on, and create LINDS-Router-01.
+  manual apply. It never runs an apply without targets.
 - **`bootstrap/` and `packer/`.** `bootstrap/` keeps local state in the
   working checkout and holds the state backend itself.
 - **Unseal Vault.** A Talos upgrade drains `vault-0`'s node, and Vault restarts
@@ -162,8 +161,10 @@ The first run deploys whatever `main` is. When the cluster already matches
 | Retry a failed commit, after fixing the cause | `~/.local/state/linds-tf-deploy/repo/deploy/linds-tf-deploy --retry`. A new commit on `main` retries by itself |
 
 A run that finds nothing new exits at once. A later run does not try a failed
-commit again. Each six hours, LINDS-Deploy starts a run by itself. A run stopped part-way, by a reboot of the box or a `systemctl
-stop`, leaves any node mid-upgrade to finish by itself. The next run waits for
+commit again. LINDS-Deploy also starts a run by itself a few times each day;
+GitHub can start that run some hours late. A run stopped part-way, by a reboot
+of the box or a `systemctl stop`, leaves any node mid-upgrade to finish by
+itself. The next run waits for
 the cluster to be healthy, and stops with an alert if a node is still
 cordoned.
 
