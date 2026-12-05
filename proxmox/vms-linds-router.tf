@@ -33,11 +33,6 @@
 # "import" (the cloud image, see storage.tf for jd-proxmox-02's) and
 # "snippets" (the cloud-init file below). The directory and everything in it
 # are untouched; this is the `content` line of /etc/pve/storage.cfg.
-import {
-  to = proxmox_storage_directory.linds_local
-  id = "local"
-}
-
 resource "proxmox_storage_directory" "linds_local" {
   provider = proxmox.linds
 
