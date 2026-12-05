@@ -17,9 +17,6 @@
   // the directory it touches.
   labels: ["renovate"],
 
-  // Legacy vSphere config, kept for reference and never applied.
-  ignorePaths: ["ESXi/**"],
-
   // The terraform manager finds the providers in every versions.tf and keeps
   // the .terraform.lock.hcl beside each one in step. The pins below are plain
   // strings in locals and shell, which it cannot see.

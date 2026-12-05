@@ -11,7 +11,6 @@ Kubernetes cluster spanning both, and the storage underneath it.
 | [`bootstrap/`](bootstrap/) | The versitygw container that serves the S3 state backend. Separate root module with local state — see below |
 | [`deploy/`](deploy/) | The timer on `jd-jump-01` that applies Talos and Cilium changes once they are merged to `main` |
 | [`packer/`](packer/) | The Ubuntu LTS template every cloned Linux guest comes from, and in [`packer/windows/`](packer/windows/) the Windows Server template |
-| [`ESXi/`](ESXi/) | Legacy vSphere config, kept for reference; not in active use |
 
 ## Sites
 
