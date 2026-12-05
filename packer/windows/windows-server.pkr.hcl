@@ -1,22 +1,15 @@
-###############################################################################
-# Windows Server template for Proxmox
-#
-# Installs Windows Server unattended from an ISO already on the node, adds the
-# virtio guest tools and the QEMU guest agent, generalises with sysprep and
-# leaves a template that guests are cloned from (proxmox/vms-linds.tf).
+# The Windows Server template for Proxmox. It installs Windows Server from an
+# ISO on the node, adds the VirtIO drivers and the guest agent, and runs
+# sysprep.
 #
 #   packer init .
 #   packer build -var-file=packer_linds.pkrvars.hcl .
 #
-# The machine running Packer needs xorriso (apt install xorriso): Packer builds
-# the small CD that carries Autounattend.xml and the first-logon script.
+# NOTE: The computer that runs Packer needs xorriso.
 #
-# What a clone looks like on first boot: random computer name, DHCP, the local
-# Administrator password given here as admin_password, and - once Windows setup
-# has finished, not before - WinRM open on 5985 to the addresses in
-# winrm_allowed_sources. Everything after that - name, address, domain join,
-# promotion - is Ansible's (LINDS-Ansible, playbooks/windows-build.yml).
-###############################################################################
+# A clone starts with a random name, DHCP and the password admin_password.
+# When setup is complete, WinRM is open on 5985 to winrm_allowed_sources.
+# LINDS-Ansible does the rest (docs/windows).
 
 packer {
   required_plugins {
@@ -115,8 +108,8 @@ source "proxmox-iso" "windows" {
   }
 
   network_adapters {
-    bridge   = "vmbr0"
-    model    = "virtio"
+    bridge = "vmbr0"
+    model  = "virtio"
     # 0: untagged, as the JD servers are on vmbr0.
     vlan_tag = var.build_vlan == 0 ? "" : tostring(var.build_vlan)
     firewall = false

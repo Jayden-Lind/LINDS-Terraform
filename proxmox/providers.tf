@@ -1,7 +1,5 @@
 locals {
-  # Prefer an API token when one is supplied (bpg's recommended auth method:
-  # scoped, revocable, and never sends the root password over the wire).
-  # Fall back to username/password so existing tfvars keep working.
+  # Use the API token if there is one. If not, use the user name and the password.
   use_api_token = var.proxmox_api_token != null && var.proxmox_api_token != ""
 }
 
@@ -13,7 +11,7 @@ provider "proxmox" {
   insecure  = true
   tmp_dir   = "/var/tmp"
 
-  # SSH is used for file uploads (snippets) and for the ZFS/NFS reconcilers.
+  # SSH uploads the snippets and writes the NFS exports.
   ssh {
     username    = var.proxmox_ssh_username
     password    = var.proxmox_ssh_private_key != null ? null : var.proxmox_ssh_password
@@ -54,11 +52,4 @@ provider "helm" {
     client_key             = base64decode(talos_cluster_kubeconfig.this.kubernetes_client_configuration.client_key)
     cluster_ca_certificate = base64decode(talos_cluster_kubeconfig.this.kubernetes_client_configuration.ca_certificate)
   }
-}
-
-provider "kubernetes" {
-  host                   = talos_cluster_kubeconfig.this.kubernetes_client_configuration.host
-  client_certificate     = base64decode(talos_cluster_kubeconfig.this.kubernetes_client_configuration.client_certificate)
-  client_key             = base64decode(talos_cluster_kubeconfig.this.kubernetes_client_configuration.client_key)
-  cluster_ca_certificate = base64decode(talos_cluster_kubeconfig.this.kubernetes_client_configuration.ca_certificate)
 }

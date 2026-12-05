@@ -1,12 +1,7 @@
-###############################################################################
-# Guests made by hand or by Packer, adopted on 2026-11-07 (imports.tf)
-#
-# The attributes are what Proxmox reported at the import (terraform plan
-# -generate-config-out), so the import changed nothing. mac_addresses is left
-# out: the provider fills it from the guest agent while a VM runs. Each one has
-# prevent_destroy and reboot_after_update = false. Packer owns the templates
-# and rebuilds them: Terraform records them and ignores their changes.
-###############################################################################
+# Guests made by hand or by Packer. The attributes are what Proxmox reported
+# at the import. Each resource has prevent_destroy and
+# reboot_after_update = false. Packer manages the templates: Terraform ignores
+# their changes.
 
 # Ubuntu 26.04 template (150), built by Packer.
 resource "proxmox_virtual_environment_vm" "jd_ubuntu_template" {
@@ -195,10 +190,9 @@ resource "proxmox_virtual_environment_vm" "jd_windows_template" {
   }
 }
 
-# JD-Backup-01 (1115): Backblaze Personal for the NAS. LINDS-Ansible
-# roles/backblaze starts it once a week (backblaze-run.timer), attaches a ZFS
-# clone of jd-fs-01's D: as a disk, and shuts it down after the run. The
-# disks and the power state change on their own, so both are ignored.
+# JD-Backup-01 (1115): Backblaze for the NAS. LINDS-Ansible roles/backblaze
+# starts it each week, attaches a ZFS clone as a disk and shuts it down. So
+# the disks and the power state are ignored.
 resource "proxmox_virtual_environment_vm" "jd_backup" {
   acpi                                 = true
   bios                                 = "ovmf"
@@ -418,9 +412,9 @@ resource "proxmox_virtual_environment_vm" "linds_truenas" {
   }
 }
 
-# LINDS-DC-old (102): a switched-off shell, kept because it OWNS
-# NAS:vm-102-disk-0, the data disk that LINDS-DC (113) uses (see linds_dc).
-# Destroying this VM deletes that disk. Never start it, never destroy it.
+# LINDS-DC-old (102): switched off. It OWNS NAS:vm-102-disk-0, the data disk
+# of LINDS-DC (113).
+# WARNING: Never start it and never destroy it. A destroy deletes that disk.
 resource "proxmox_virtual_environment_vm" "linds_dc_old" {
   provider                             = proxmox.linds
   acpi                                 = true

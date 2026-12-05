@@ -1,9 +1,5 @@
-###############################################################################
-# Ubuntu release
-#
-# Bump these three together when moving to the next LTS. Checksums come from
+# The Ubuntu release. Change the three values together. The checksums are at
 # https://releases.ubuntu.com/<version>/SHA256SUMS
-###############################################################################
 
 variable "ubuntu_version" {
   type        = string
@@ -22,11 +18,6 @@ variable "iso_checksum" {
   description = "SHA256 of iso_url."
   default     = "sha256:dec49008a71f6098d0bcfc822021f4d042d5f2db279e4d75bdd981304f1ca5d9"
 }
-
-# Previous LTS, for reference when rolling back:
-#   ubuntu_version = "24.04.3"
-#   iso_url        = "https://releases.ubuntu.com/24.04.3/ubuntu-24.04.3-live-server-amd64.iso"
-#   iso_checksum   = "sha256:c3514bf0056180d09376462a7a1b4f213c1d6e8ea67fae5c25099c6fd3d8274b"
 
 ###############################################################################
 # Template placement

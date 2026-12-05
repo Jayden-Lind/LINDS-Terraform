@@ -1,16 +1,10 @@
-###############################################################################
-# Ubuntu LTS template for Proxmox
-#
-# One build, one template. Everything that differs between sites or between LTS
-# releases is a variable, so bumping to the next LTS is a version + checksum
-# change rather than a new copy of this file.
+# The Ubuntu LTS template for Proxmox. A variable holds each value that
+# differs between sites or releases.
 #
 #   packer init .
 #   packer build -var-file=packer_jd.pkrvars.hcl .
 #
-# The resulting template is what proxmox/locals.tf's ubuntu_template_vm_id
-# points at; guests clone from it via cloud-init.
-###############################################################################
+# ubuntu_template_vm_id in proxmox/locals.tf is the VMID of this template.
 
 packer {
   required_plugins {
@@ -112,18 +106,11 @@ build {
     script          = "scripts/harden-and-trim.sh"
   }
 
-  # cloud-init must come up clean on every clone, so strip the identity the
-  # build itself picked up.
+  # Remove the identity of the build, so that cloud-init starts clean on each
+  # clone.
   #
-  # The GRUB line is the important one. curtin persists the installer's kernel
-  # arguments into the installed system, so without this every clone boots with
-  # `autoinstall ds=nocloud` forever - which pins cloud-init's datasource list
-  # to [nocloud, None] and, on the first boot of a fresh clone, loses the race
-  # against the cidata CD-ROM being enumerated. When that happens cloud-init
-  # completes against DataSourceNone, does nothing, and only a reboot fixes it.
-  # `;s=http://...` in that line points at the Packer HTTP server, which is
-  # gone the moment the build ends; GRUB happens to truncate at the `;`, so the
-  # dead URL never actually gets used. Do not rely on that.
+  # CAUTION: Keep the GRUB line. Without it, each clone boots with
+  # `autoinstall ds=nocloud`, and cloud-init can do nothing on the first boot.
   provisioner "shell" {
     execute_command = "sudo sh -c '{{ .Vars }} {{ .Path }}'"
     inline = [

@@ -1,29 +1,14 @@
-###############################################################################
-# JD-Router-01 (1101) - Debian 13 replacement for JD-VyOS-01
+# JD-Router-01 (1101): the JD router, Debian 13.
 #
-# Same shape as the VyOS VM it replaces (4 cores pinned to 8-15, OVMF/q35,
-# virtio-scsi-single, startup order 1) with three differences:
+# - The disk comes from the Debian genericcloud image, through the API. The
+#   image is read only at create time.
+# - The WAN is VF 0 of the ConnectX-4 Lx (hostpci0). sriov-wan-setup.service
+#   on the host makes the VF. hostpci keeps the VM on this host, and a change
+#   to it needs a stop and a start.
+# - The LAN trunk is the only network_device.
 #
-#   * Debian genericcloud image imported straight into the disk through the
-#     API. No Packer template: the image is fetched by
-#     proxmox_virtual_environment_download_file (content type "import", see
-#     storage.tf) and disk.import_from is create-only, so a refreshed image
-#     never touches the running guest.
-#   * WAN is the ConnectX-4 Lx SR-IOV VF (0000:c2:00.2, hostpci0), as on
-#     VyOS. sriov-wan-setup.service on the host creates VF 0 with the MAC the
-#     guest's 10-wan0.link expects (BC:24:11:01:11:02), trust on, spoofchk
-#     off, bound to vfio-pci. hostpci pins the VM to this host and locks its
-#     memory; changes to it need a cold start.
-#   * The build ran through a management NIC on VLAN 53 (10.0.53.250) with
-#     lan0/wan0 link-down, so the guest could run its full router config
-#     without touching the live LAN. After cutover that NIC and the virtio
-#     WAN were removed; the LAN trunk is the only network_device (net0).
-#
-# The guest names its interfaces by MAC (systemd .link files in LINDS-Ansible
-# roles/router), so Proxmox device order is irrelevant to the config.
-#
-# Cut over from JD-VyOS-01 on 2026-09-06; VM 1100 is kept, off, as rollback.
-###############################################################################
+# The guest names its interfaces by MAC (LINDS-Ansible roles/router), so the
+# order of the devices does not matter.
 
 resource "proxmox_virtual_environment_download_file" "debian_cloud_jd" {
   content_type = "import"
@@ -31,8 +16,8 @@ resource "proxmox_virtual_environment_download_file" "debian_cloud_jd" {
   node_name    = local.nodes.jd.name
   file_name    = "debian-13-genericcloud-amd64.qcow2"
   url          = "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2"
-  # "latest" moves; the stored file is only read at VM create time, so the
-  # provider must not re-download (and fail on a checksum change) every plan.
+  # "latest" moves. The file is read only at VM create time, so do not download
+  # it again at each plan.
   overwrite           = false
   overwrite_unmanaged = true
 }
@@ -43,8 +28,8 @@ resource "proxmox_virtual_environment_vm" "jd_router" {
   tags      = ["router"]
   node_name = local.nodes.jd.name
 
-  # The genericcloud image has no guest agent; cloud-init installs it on the
-  # first boot, so the first apply waits up to this long for it to appear.
+  # cloud-init installs the guest agent at the first boot, so the first apply
+  # waits for it.
   agent {
     enabled = true
     timeout = "5m"
@@ -59,19 +44,14 @@ resource "proxmox_virtual_environment_vm" "jd_router" {
     flags        = local.guest_cpu_flags
   }
 
-  # 6 GiB against VyOS's 4: Suricata with ET Open loaded plus a 1M-entry
-  # pdns-recursor cache want the headroom. Trim once measured.
+  # 6 GiB, for Suricata and the DNS cache.
   memory {
     dedicated = 6144
     floating  = 0 # ballooning off
   }
 
-  # KSM is off for this VM: `qm set 1101 --allow-ksm 0`, set by hand on
-  # 2026-11-06 because the provider has no attribute for it (it leaves the key
-  # alone). KSM merged only ~70 MB of the router's memory, its scan metadata
-  # cost more than that (ksm_process_profit -27 MB), and a merged page costs a
-  # copy-on-write fault on the next write. A VM rebuilt from this file needs
-  # the `qm set` again; it takes effect at the next stop and start.
+  # NOTE: KSM is off for this VM (`qm set 1101 --allow-ksm 0`). The provider
+  # has no attribute for it. Run the command again after a rebuild.
 
   bios          = "ovmf"
   machine       = "q35"
@@ -79,20 +59,15 @@ resource "proxmox_virtual_environment_vm" "jd_router" {
   scsi_hardware = "virtio-scsi-single"
   boot_order    = ["scsi0"]
 
-  # Site router. As JD-DC-01: attribute writes must never restart it.
+  # A change of an attribute must not restart the router.
   reboot_after_update = false
 
   startup {
     order = "1"
   }
 
-  # A virtual watchdog. systemd in the guest writes to it every 15 s
-  # (RuntimeWatchdogSec=30, LINDS-Ansible roles/router). If the guest kernel
-  # stops, QEMU resets the VM, and the site gets its router back without a
-  # person. A change here is only pending until the next stop and start of
-  # the VM (reboot_after_update is false), and a reboot from inside the guest
-  # does not apply it. Set by hand on 2026-11-10 (`qm set 1101 --watchdog
-  # i6300esb,action=reset`).
+  # A virtual watchdog: if the guest kernel stops, QEMU resets the VM.
+  # A change here applies at the next stop and start of the VM.
   watchdog {
     enabled = true
     model   = "i6300esb"
@@ -105,8 +80,7 @@ resource "proxmox_virtual_environment_vm" "jd_router" {
     pre_enrolled_keys = false # no secure boot
   }
 
-  # Proxmox web serial console (`qm terminal 1101`) - the cloud image already
-  # boots with console=ttyS0 on its kernel command line.
+  # The serial console of the Proxmox web UI (`qm terminal 1101`).
   serial_device {
     device = "socket"
   }
@@ -126,8 +100,7 @@ resource "proxmox_virtual_environment_vm" "jd_router" {
     datastore_id = local.datastores.jd
     interface    = "ide2"
 
-    # Build-time address for the (since removed) management NIC; the guest's
-    # network-config leaves them alone and Ansible owns them from the start.
+    # The address from the build. Ansible manages the addresses.
     ip_config {
       ipv4 {
         address = "10.0.53.250/24"
@@ -142,8 +115,8 @@ resource "proxmox_virtual_environment_vm" "jd_router" {
     user_data_file_id = proxmox_virtual_environment_file.jd_router_cloud_config.id
   }
 
-  # net1 - LAN trunk. No vlan_id: untagged 10.0.50.0/24 plus tagged
-  # 51/52/53/58/99, exactly as VyOS's net1. bridge vids 50-100 (network.tf).
+  # The LAN trunk: untagged 10.0.50.0/24 and the tagged VLANs 51, 52, 53, 58
+  # and 99. The bridge has the VIDs 50 to 100 (network.tf).
   network_device {
     bridge       = "vmbr0"
     model        = "virtio"
@@ -164,27 +137,19 @@ resource "proxmox_virtual_environment_vm" "jd_router" {
   }
 
   lifecycle {
-    # Off until cutover so the build can be torn down and redone. Every other
-    # guest in this file has it on; flip it when this becomes the router.
-    prevent_destroy = false
+    # The router of the site: an apply must not destroy it.
+    prevent_destroy = true
     # The image is only read at create time.
     ignore_changes = [disk[0].import_from]
   }
 }
 
-###############################################################################
-# JD-Router-01 cloud-init
+# The cloud-init of JD-Router-01: the host name, one user with the SSH key,
+# the guest agent and Python for Ansible. LINDS-Ansible roles/router does all
+# the rest, so no secret is on the `local` datastore.
 #
-# Deliberately minimal: identity, one user with the fleet SSH key, the guest
-# agent, and the Python that Ansible needs. Everything else - networking,
-# nftables, FRR, strongSwan, kea, pdns, Suricata - is LINDS-Ansible
-# roles/router, so the box stays re-runnable and drift-checkable and no
-# WireGuard/IPsec/EAP secret ever lands on the `local` datastore.
-#
-# The 99-disable-network-config.cfg file takes effect on the SECOND boot: this
-# first boot still applies the Proxmox-generated static address on net0 (that
-# is how Ansible gets in), after which systemd-networkd owns every interface.
-###############################################################################
+# NOTE: 99-disable-network-config.cfg applies from the second boot. The first
+# boot uses the static address from Proxmox, and Ansible connects to it.
 
 resource "proxmox_virtual_environment_file" "jd_router_cloud_config" {
   content_type = "snippets"

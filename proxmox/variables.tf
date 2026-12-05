@@ -1,6 +1,4 @@
-###############################################################################
 # Proxmox API
-###############################################################################
 
 variable "proxmox_endpoint" {
   description = "Proxmox API endpoint for the JD site (jd-proxmox-02)."
@@ -38,9 +36,7 @@ variable "proxmox_password" {
   sensitive   = true
 }
 
-###############################################################################
-# Proxmox SSH (file uploads + ZFS/NFS reconcilers)
-###############################################################################
+# Proxmox SSH: snippet uploads and the NFS exports
 
 variable "proxmox_ssh_username" {
   description = "SSH account on the Proxmox nodes, used for snippet uploads and host-level reconcilers."
@@ -61,9 +57,7 @@ variable "proxmox_ssh_private_key" {
   sensitive   = true
 }
 
-###############################################################################
 # Guest install media
-###############################################################################
 
 variable "windows_server_iso_file_id" {
   description = <<-EOT
@@ -79,9 +73,7 @@ variable "windows_server_iso_file_id" {
   default     = null
 }
 
-###############################################################################
-# Host-level reconcilers
-###############################################################################
+# Changes on the host
 
 variable "manage_nfs_exports" {
   description = <<-EOT

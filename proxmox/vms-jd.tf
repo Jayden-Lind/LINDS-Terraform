@@ -1,13 +1,6 @@
-###############################################################################
-# Talos cluster nodes - JD site (jd-proxmox-02)
-#
-# Nodes get their addresses from DHCP reservations keyed on the MACs below:
-#   talos-cp-01     10.0.53.200
-#   talos-worker-01 10.0.53.201
-#   talos-worker-02 10.0.53.202
-#   talos-worker-03 10.0.53.203
-#   talos-worker-04 10.0.53.204
-###############################################################################
+# The Talos nodes at JD (jd-proxmox-02): talos-cp-01 is 10.0.53.200, and
+# talos-worker-01 to 04 are 10.0.53.201 to .204. The MACs below are the keys
+# of the DHCP reservations for maintenance mode.
 
 module "talos_cp_jd" {
   source = "./modules/talos-node"
@@ -48,38 +41,12 @@ module "talos_workers_jd" {
   cdrom_file_id  = proxmox_virtual_environment_download_file.talos_iso_jd.id
 }
 
-###############################################################################
-# JD-VyOS-01 (1100) - site router - DELIBERATELY NOT MANAGED HERE
-#
-# Adopting this VM went wrong, and the reason is structural rather than a
-# tuning problem: the router has a NIC at net1 and nothing at net0, and the
-# provider models network devices as a dense list. The empty index 0 in state
-# got materialised into a real `net0: virtio=BC:24:11:BF:02:70` on the host.
-#
-# `enabled = false` does not prevent this - the provider deprecated that
-# attribute precisely because it no longer suppresses the device - and
-# `ignore_changes` does not help either, because it makes the *state* value
-# authoritative and the state is what carries the empty slot.
-#
-# This VM terminates the IPsec tunnel to LINDS, is BGP peer 64550, and holds an
-# SR-IOV VF for its WAN leg. It is not worth risking to save a `qm` command, so
-# it is managed by hand. See removed.tf.
-#
-# To bring it back under Terraform, renumber its NIC to net0 inside VyOS during
-# a maintenance window - then the list is dense and the model is honest. The
-# resource definition is preserved in git history if you want it back.
-###############################################################################
+# JD-VyOS-01 (1100), the old router, is not managed here. It has a NIC at net1
+# and none at net0, and the provider would add a net0 to it.
 
-###############################################################################
-# JD-DC-01 (1102) - Windows domain controller / file server
-#
-# scsi1 is the 14.2 TiB zvol on the NAS-SSD raidz1 that holds the bulk file
-# shares. Destroying this VM would take that zvol with it.
-###############################################################################
+# JD-DC-01-old (1102): the domain controller that VM 1114 replaced. It is
+# stopped. Delete it, and this resource, when the owner says.
 
-# Retired at the swap on 19 October 2026: demoted, stopped, renamed
-# JD-DC-01-old and kept off at boot. Delete it, and this resource, when
-# Jayden says.
 resource "proxmox_virtual_environment_vm" "jd_dc" {
   name      = "JD-DC-01-old"
   vm_id     = 1102
@@ -94,8 +61,7 @@ resource "proxmox_virtual_environment_vm" "jd_dc" {
     architecture = "x86_64"
     cores        = 8
     numa         = true
-    # As local.guest_cpu_flags, plus -nested-virt: no Hyper-V / WSL2 in here,
-    # and disabling it lets the guest run without the nested-paging tax.
+    # As local.guest_cpu_flags, and no nested virtualization.
     flags = concat(["-nested-virt"], local.guest_cpu_flags)
   }
 
@@ -110,8 +76,7 @@ resource "proxmox_virtual_environment_vm" "jd_dc" {
   # Never start it: it would come up with the name and address of VM 1114.
   started = false
 
-  # Domain controller and file server. Same reasoning as JD-VyOS-01: attribute
-  # writes must never trigger a restart behind your back.
+  # A change of an attribute must not restart the VM.
   reboot_after_update = false
 
   boot_order    = ["scsi0"]
@@ -148,24 +113,15 @@ resource "proxmox_virtual_environment_vm" "jd_dc" {
   }
 }
 
-###############################################################################
-# JD-DC-01 (1114) - the JD domain controller again, cloned from the template
-#
-# Replaces VM 1102 (resource jd_dc below), which was installed by hand. The
-# clone is prepared with LINDS-Ansible (windows-prepare.yml, then
-# windows-edition.yml: a domain controller cannot change edition after its
-# promotion) while 1102 is in service; at the swap 1102 is demoted, stopped
-# and renamed JD-DC-01-old. Only a domain controller and DNS server: 4 cores
-# and 8 GB, as LINDS-DC2. No data disk.
-###############################################################################
+# JD-DC-01 (1114): a domain controller and DNS server, cloned from the Windows
+# template. LINDS-Ansible prepares the clone (docs/windows).
 
 resource "proxmox_virtual_environment_vm" "jd_dc_01" {
   name      = "JD-DC-01"
   vm_id     = 1114
   node_name = local.nodes.jd.name
 
-  # The template carries the QEMU guest agent, and outputs.tf reads the
-  # guest's DHCP address through it.
+  # outputs.tf reads the DHCP address of the guest through the agent.
   agent {
     enabled = true
   }
@@ -188,8 +144,7 @@ resource "proxmox_virtual_environment_vm" "jd_dc_01" {
   machine = "pc-q35-11.0+pve2"
   on_boot = true
 
-  # A domain controller. Attribute writes must never restart it behind your
-  # back.
+  # A change of an attribute must not restart the VM.
   reboot_after_update = false
 
   boot_order    = ["scsi0"]
@@ -216,8 +171,8 @@ resource "proxmox_virtual_environment_vm" "jd_dc_01" {
     pre_enrolled_keys = true
   }
 
-  # The template's disk is 60 GB; the clone is grown to this and Windows
-  # extends C: into it on first boot. VM 1102 had 40 GB with 8 GB free.
+  # The disk of the template is 60 GB. Windows extends C: to this size on the
+  # first boot.
   disk {
     datastore_id = local.datastores.jd
     interface    = "scsi0"
@@ -241,26 +196,18 @@ resource "proxmox_virtual_environment_vm" "jd_dc_01" {
   }
 }
 
-###############################################################################
-# JD-FS-01 (1113) - the file server again, cloned from the Windows template
+# JD-FS-01 (1113): the file server, cloned from the Windows template.
 #
-# Replaces VM 1103 (resource jd_fs below), which was installed by hand. The
-# clone is prepared with LINDS-Ansible (windows-prepare.yml, windows-edition.yml)
-# while 1103 is in service; at the swap 1103 is stopped and renamed
-# JD-FS-01-old, and the data disk moves to this VM with
-# playbooks/windows-data-disk.yml. See LINDS-Ansible docs/windows.
-#
-# As at LINDS, the data disk is not in this resource: `disk` is ignored, so
-# Terraform neither detaches it nor tries to resize the 14.2 TiB volume.
-###############################################################################
+# NOTE: The data disk is not in this resource. `disk` is ignored, so Terraform
+# does not detach or resize it. LINDS-Ansible attaches it
+# (playbooks/windows/data-disk.yml).
 
 resource "proxmox_virtual_environment_vm" "jd_fs_01" {
   name      = "JD-FS-01"
   vm_id     = 1113
   node_name = local.nodes.jd.name
 
-  # The template carries the QEMU guest agent, and outputs.tf reads the
-  # guest's DHCP address through it.
+  # outputs.tf reads the DHCP address of the guest through the agent.
   agent {
     enabled = true
   }
@@ -271,7 +218,7 @@ resource "proxmox_virtual_environment_vm" "jd_fs_01" {
     cores        = 8
     numa         = true
     affinity     = local.jd_ccd[7]
-    # As VM 1103: no Hyper-V or WSL2 in here, so drop the nested-paging tax.
+    # No nested virtualization.
     flags = concat(["-nested-virt"], local.guest_cpu_flags)
   }
 
@@ -285,8 +232,7 @@ resource "proxmox_virtual_environment_vm" "jd_fs_01" {
   machine = "pc-q35-11.0+pve2"
   on_boot = true
 
-  # A file server with live shares: attribute writes must never restart it
-  # behind your back.
+  # A change of an attribute must not restart the VM.
   reboot_after_update = false
 
   boot_order    = ["scsi0"]
@@ -313,8 +259,8 @@ resource "proxmox_virtual_environment_vm" "jd_fs_01" {
     pre_enrolled_keys = true
   }
 
-  # The template's disk is 60 GB; the clone is grown to this and Windows
-  # extends C: into it on first boot. VM 1103 has 80 GB with 16.7 GiB used.
+  # The disk of the template is 60 GB. Windows extends C: to this size on the
+  # first boot.
   disk {
     datastore_id = local.datastores.jd
     interface    = "scsi0"
@@ -338,44 +284,17 @@ resource "proxmox_virtual_environment_vm" "jd_fs_01" {
   }
 }
 
-###############################################################################
-# JD-FS-01 (1103) - Windows Server 2025 file server
-#
-# Takes the bulk file shares off JD-DC-01 so SMB signing can be turned off on
-# them. A domain controller cannot do that: the Default Domain Controllers
-# Policy requires signing on the server side, and that requirement is what
-# costs the Linux clients their throughput. A domain member has no such floor,
-# so the shares move to one.
-#
-# Server 2025 still requires signing out of the box - it inherited the 24H2
-# default - so it is disabled explicitly inside the guest, not by omission.
-# That is deliberate. This host serves a single-tenant LAN, the same tradeoff
-# the guest CPU flags in locals.tf already make. Do not "fix" it.
-#
-# scsi1 - the 14.2 TiB bulk share volume, NAS-SSD:vm-1103-disk-0 - is
-# DELIBERATELY NOT DECLARED HERE. It arrived from JD-DC-01 by PVE disk
-# reassign, which is a rename, so it has never passed through Terraform and is
-# in no state file. It cannot be adopted by simply adding a `disk` block: the
-# provider has no path to import an existing volume into an existing resource,
-# so the plan reads as `+ disk` with no path_in_datastore and an apply would
-# try to CREATE a second 14549 GiB volume on a datastore with 6.93 TiB free.
-#
-# Leaving it undeclared is what keeps it safe - the provider does not touch
-# disks it does not model, which is why the volume survived the 2026-08-14
-# apply intact. Confirm with `qm config 1103` before and after any apply here.
-###############################################################################
+# JD-FS-01-old (1103): the file server that VM 1113 replaced. It is stopped,
+# and its data disk is on VM 1113. Delete it, and this resource, when the
+# owner says.
 
-# Retired at the swap on 19 October 2026: stopped, renamed JD-FS-01-old and
-# kept off at boot. Its data disk moved to VM 1113 (jd_fs_01), so it owns
-# nothing that matters any more. Delete it, and this resource, when Jayden says.
 resource "proxmox_virtual_environment_vm" "jd_fs" {
   name      = "JD-FS-01-old"
   vm_id     = 1103
   node_name = local.nodes.jd.name
 
-  # Flip to true once the virtio guest agent is installed. Enabling it before
-  # then makes every read block for agent.timeout, the same trap JD-VyOS-01
-  # documents in README.md.
+  # Set to true only after the guest agent is installed. If not, each read
+  # waits for agent.timeout.
   agent {
     enabled = false
   }
@@ -385,7 +304,7 @@ resource "proxmox_virtual_environment_vm" "jd_fs" {
     architecture = "x86_64"
     cores        = 8
     numa         = true
-    # As JD-DC-01: no Hyper-V or WSL2 in here, so drop the nested-paging tax.
+    # No nested virtualization.
     flags = concat(["-nested-virt"], local.guest_cpu_flags)
   }
 
@@ -400,12 +319,9 @@ resource "proxmox_virtual_environment_vm" "jd_fs" {
   # Never start it: it would come up with the name and address of VM 1113.
   started = false
 
-  # File server holding live shares. As JD-DC-01: attribute writes must never
-  # trigger a restart behind your back.
+  # A change of an attribute must not restart the VM.
   reboot_after_update = false
 
-  # JD-DC-01 runs OVMF with no EFI vars disk and survives only on the
-  # \EFI\BOOT\BOOTX64.EFI fallback. Not repeating that here.
   efi_disk {
     datastore_id      = local.datastores.jd
     type              = "4m"
@@ -430,8 +346,8 @@ resource "proxmox_virtual_environment_vm" "jd_fs" {
     ssd          = true
   }
 
-  # Install media only. Setting windows_server_iso_file_id back to null after
-  # the build detaches the drive and shortens boot_order to match.
+  # The install media. Set windows_server_iso_file_id to null after the build:
+  # that detaches the drive.
   dynamic "cdrom" {
     for_each = var.windows_server_iso_file_id != null ? [1] : []
 
@@ -457,13 +373,8 @@ resource "proxmox_virtual_environment_vm" "jd_fs" {
   }
 }
 
-###############################################################################
-# JD-Minecraft-01 (1110) - stopped
-#
-# Predates the rest of the fleet: still on SeaBIOS/i440fx with the LSI SCSI
-# controller and no NIC, and it carries an orphaned `unused0` volume on
-# local-lvm that Terraform does not model. See README for the cleanup notes.
-###############################################################################
+# JD-Minecraft-01 (1110): stopped. It has SeaBIOS, i440fx, the LSI SCSI
+# controller and no NIC. See README.md.
 
 resource "proxmox_virtual_environment_vm" "jd_minecraft" {
   name      = "JD-Minecraft-01"
@@ -483,9 +394,7 @@ resource "proxmox_virtual_environment_vm" "jd_minecraft" {
 
   boot_order = ["scsi0"]
 
-  # No scsihw line on the host, i.e. the PVE default. Pinned explicitly so
-  # Terraform does not "helpfully" move it to virtio-scsi-pci, which the
-  # installed guest was not built against.
+  # The default of Proxmox, set here so that Terraform does not change it.
   scsi_hardware = "lsi"
 
   disk {
@@ -499,9 +408,7 @@ resource "proxmox_virtual_environment_vm" "jd_minecraft" {
   }
 }
 
-###############################################################################
-# JD-Dev-02 (1111) - stopped scratch VM on VLAN 58
-###############################################################################
+# JD-Dev-02 (1111): a stopped scratch VM on VLAN 58.
 
 resource "proxmox_virtual_environment_vm" "jd_dev" {
   name      = "JD-Dev-02"
@@ -546,9 +453,7 @@ resource "proxmox_virtual_environment_vm" "jd_dev" {
   }
 }
 
-###############################################################################
-# JD-Torrent-01 (104) - cloned from the packer Ubuntu LTS template
-###############################################################################
+# JD-Torrent-01 (104): cloned from the Ubuntu template.
 
 resource "proxmox_virtual_environment_vm" "jd_torrent" {
   name      = "JD-Torrent-01"
@@ -587,9 +492,8 @@ resource "proxmox_virtual_environment_vm" "jd_torrent" {
     interface    = "scsi0"
     size         = 16
     cache        = "none"
-    # discard and ssd as the other guests on ssd-mixed have, so that the
-    # weekly fstrim of the guest frees space on the zvol. Until 2026-11-18
-    # this disk had discard=ignore and ssd=0.
+    # discard and ssd, so that the weekly fstrim of the guest frees space on
+    # the zvol.
     discard  = "on"
     iothread = true
     ssd      = true
@@ -623,20 +527,9 @@ resource "proxmox_virtual_environment_vm" "jd_torrent" {
   }
 }
 
-###############################################################################
-# JD-Jump-01 (1112) - Ubuntu jumpbox, cloned from the packer template
-#
-# Admin workstation for running Claude Code against the cluster, so it sits on
-# the untagged LAN (VLAN 50) with the Proxmox host and the rest of the fleet
-# rather than behind the VyOS router.
-#
-# `vlan_id = 0` is that untagged LAN, not "no VLAN": vmbr0 carries 10.0.50.0/24
-# natively - the host itself is 10.0.50.246 on the bridge with no tag - and
-# tagged legs like vmbr0.53 hang off it. JD-Torrent-01 does the same thing.
-#
-# Address comes from DHCP. The MAC is pinned so a reservation can be added on
-# the router later without disturbing this resource.
-###############################################################################
+# JD-Jump-01 (1112): the jump host, cloned from the Ubuntu template. It is on
+# the untagged LAN (`vlan_id = 0`, VLAN 50), as the Proxmox host is. The MAC
+# is fixed for a DHCP reservation.
 
 resource "proxmox_virtual_environment_vm" "jd_jump" {
   name      = "JD-Jump-01"
@@ -648,9 +541,8 @@ resource "proxmox_virtual_environment_vm" "jd_jump" {
     enabled = true
   }
 
-  # 8 cores and 16 GiB, as live (raised by hand from 4 and 8 GiB). The flags
-  # are local.guest_cpu_flags in the order this VM has them: the provider
-  # compares the list in order, and a new order means a restart.
+  # CAUTION: The provider compares the flags in order. A new order restarts
+  # the VM.
   cpu {
     type         = "host"
     architecture = "x86_64"
@@ -679,10 +571,8 @@ resource "proxmox_virtual_environment_vm" "jd_jump" {
     down_delay = "30"
   }
 
-  # 64 GiB against the template's 16. The template enables
-  # expand-root-lv.service, so the partition, LV and filesystem grow into the
-  # extra space on first boot without anything being run by hand. This VM was
-  # cloned before that unit worked and was grown by hand instead.
+  # 64 GiB. expand-root-lv.service of the template grows the root filesystem
+  # on the first boot.
   disk {
     datastore_id = local.datastores.jd
     interface    = "scsi0"
@@ -721,16 +611,13 @@ resource "proxmox_virtual_environment_vm" "jd_jump" {
     type = "l26"
   }
 
-  # As JD-Torrent-01: the clone source is only read at create time, and the
-  # provider reports drift against it forever otherwise.
+  # The clone source is only read at create time.
   lifecycle {
     ignore_changes = [clone]
   }
 }
 
-###############################################################################
-# Cloud-init snippet used by cloned guests
-###############################################################################
+# The cloud-init snippet for cloned guests.
 
 resource "proxmox_virtual_environment_file" "kube_cloud_config" {
   content_type = "snippets"
@@ -749,54 +636,19 @@ resource "proxmox_virtual_environment_file" "kube_cloud_config" {
   }
 }
 
-###############################################################################
-# JD-Jump-01 cloud-init
+# The cloud-init of JD-Jump-01. It installs Claude Code from the apt repository
+# of Anthropic, and the Remote Control user service.
 #
-# Supplying user_data_file_id replaces the user-data Proxmox would otherwise
-# generate, including the SSH keys - hence the users block below. The `jayden`
-# account already exists in the template from the Packer autoinstall; this
-# re-asserts the key so the guest is reachable even if that ever changes.
+# NOTE: Remote Control needs a login that cloud-init cannot do. After a build:
+#   ssh jayden@jd-jump-01
+#   claude          # /login
+#   claude-rc start
 #
-# Claude Code comes from Anthropic's signed apt repository, not npm. The npm
-# package wants Node 22+ and Ubuntu 24.04 ships Node 18, so the npm route
-# needs NodeSource bolted on first; the .deb carries the same native binary
-# with no Node runtime at all. Note this is claude-code, not the claude-desktop
-# repo - that one is the GUI app and this guest is headless.
+# WARNING: Do not put credentials in this file. The repository is public.
 #
-# The apt install does not auto-update itself the way the native installer
-# does - new versions arrive through `apt upgrade` like anything else.
-#
-# No credentials are baked in. Claude Code authenticates against the Max
-# subscription interactively - run `claude` and use /login. Do not set
-# ANTHROPIC_API_KEY here; that bills per token instead.
-#
-# Remote Control (control this box from the Claude phone app) is set up here as
-# a systemd *user* service, claude-remote-control.service, running the server
-# mode of `claude remote-control` so several concurrent sessions can be driven
-# from a phone against one process. Everything it needs is declared above:
-# the unit, ~/.claude/settings.json, the claude-rc helper, linger, and the
-# workspace-trust seed.
-#
-# ONE STEP CANNOT BE AUTOMATED. Remote Control requires an eligible claude.ai
-# login, and an API key is not accepted for it, so a fresh build has nothing to
-# authenticate with. The unit is therefore left `enable`d but not started. To
-# finish the build, once:
-#
-#     ssh jayden@jd-jump-01
-#     claude          # /login, complete the browser flow
-#     claude-rc start # or just reboot - it is enabled for boot
-#
-# After that the service is self-sufficient across reboots and network drops.
-# Do not try to bake ~/.claude/.credentials.json or a `claude setup-token`
-# token into this file: it is a long-lived credential to the whole Max account
-# and this repository is on GitHub.
-#
-# The permission mode is bypassPermissions - deliberate, and a real exposure.
-# This guest has NOPASSWD sudo and SSH keys to the Proxmox host and the Talos
-# cluster, so anyone holding the Anthropic account can drive all of it with no
-# confirmation prompt. Account 2FA is the only control in front of that. Drop
-# to --permission-mode acceptEdits if that trade stops being worth it.
-###############################################################################
+# WARNING: The permission mode is bypassPermissions. This guest has sudo and
+# the SSH keys of the hosts, so the login of the Anthropic account controls
+# all of them.
 
 resource "proxmox_virtual_environment_file" "jump_cloud_config" {
   content_type = "snippets"
@@ -967,11 +819,9 @@ resource "proxmox_virtual_environment_file" "jump_cloud_config" {
     file_name = "jd-jump-01.cloud-config.yaml"
   }
 
-  # The file on the host is the one JD-Jump-01 was built from; this text is
-  # what a rebuild gets. Do not rewrite the file in place: Proxmox makes the
-  # cloud-init instance-id from its content (sha1 of user + network data), so
-  # cloud-init would run again at the next boot (new SSH host keys, users and
-  # packages applied again). For a rebuild, replace both:
+  # WARNING: Do not rewrite the file on the host. Proxmox makes the cloud-init
+  # instance-id from its content, so cloud-init would run again at the next
+  # boot. For a rebuild, replace both:
   #   -replace=proxmox_virtual_environment_file.jump_cloud_config
   #   -replace=proxmox_virtual_environment_vm.jd_jump
   lifecycle {

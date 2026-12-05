@@ -1,0 +1,102 @@
+name: CI
+
+# The checks of each pull request and of main. They need no secret and no
+# access to the hosts, so they run on the runners of GitHub.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
+  TERRAFORM_VERSION: 1.17.3
+  # renovate: datasource=github-releases depName=terraform-linters/tflint
+  TFLINT_VERSION: v0.66.0
+  # renovate: datasource=github-releases depName=hashicorp/packer extractVersion=^v(?<version>.+)$
+  PACKER_VERSION: 1.16.3
+  # renovate: datasource=docker depName=koalaman/shellcheck
+  SHELLCHECK_VERSION: v0.12.0
+
+jobs:
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Format
+        run: terraform fmt -check -recursive -diff
+
+      # -lockfile=readonly fails if a provider version changed and the lock
+      # file did not. The deploy uses the same option.
+      - name: Validate
+        run: |
+          for dir in proxmox bootstrap; do
+            terraform -chdir="$dir" init -backend=false -input=false -lockfile=readonly
+            terraform -chdir="$dir" validate
+          done
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: Lint
+        run: tflint --recursive --config "$PWD/.tflint.hcl"
+
+  packer:
+    name: Packer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+        with:
+          version: ${{ env.PACKER_VERSION }}
+
+      - name: Format
+        run: packer fmt -check -diff packer packer/windows
+
+      - name: Syntax
+        run: |
+          for dir in packer packer/windows; do
+            packer validate -syntax-only "$dir"
+          done
+
+  scripts:
+    name: Scripts and workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The image has a fixed version. The shellcheck of the runner changes.
+      - name: shellcheck
+        run: |
+          docker run --rm -v "${PWD}:/mnt" -w /mnt "koalaman/shellcheck:${SHELLCHECK_VERSION}" \
+            deploy/linds-tf-deploy packer/scripts/*.sh
+
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color

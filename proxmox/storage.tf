@@ -1,25 +1,12 @@
-###############################################################################
-# Proxmox storage definitions (jd-proxmox-02, standalone node)
+# The storages of jd-proxmox-02 as Proxmox sees them (/etc/pve/storage.cfg).
 #
-# These are the PVE-side registrations only - the entries in
-# /etc/pve/storage.cfg that tell Proxmox a pool exists and what may live on it.
-#
-# They do NOT create, modify or destroy the underlying ZFS pools. Removing one
-# of these resources runs the equivalent of `pvesm remove`, which deregisters
-# the storage and leaves every dataset and zvol exactly where it was. Pool and
-# dataset management is entirely out of Terraform's hands; see nfs.tf and the
-# ZFS section of README.md.
-#
-# The provider's zfspool resource does not expose `mountpoint`, so the existing
-# /VM, /NAS-SSD and /HDD-20T mountpoints in storage.cfg are left untouched.
-###############################################################################
+# NOTE: These resources do not make or change a ZFS pool. If you remove one,
+# Proxmox forgets the storage and the data stays. See nfs.tf and README.md.
 
 resource "proxmox_storage_directory" "local" {
   id   = "local"
   path = "/var/lib/vz"
-  # "import" lets a cloud image be pulled straight into a VM disk through the
-  # API (proxmox_virtual_environment_download_file + disk.import_from) with no
-  # Packer template or SSH import step. Used by JD-Router-01.
+  # "import" lets the API put a cloud image in a VM disk. JD-Router-01 uses it.
   content = ["snippets", "backup", "iso", "vztmpl", "import"]
   shared  = false
 }
@@ -31,15 +18,14 @@ resource "proxmox_storage_lvmthin" "local_lvm" {
   content      = ["rootdir", "images"]
 }
 
-# VM pool: 3-wide raidz1 across one 2 TB and two 600 GB SATA SSDs.
-# Backs every guest boot disk on this node, plus the S3 (versitygw) and NFS
-# datasets.
+# VM: raidz1 of three SATA SSDs. It has the disk of each guest, the S3 dataset
+# and the NFS datasets.
 resource "proxmox_storage_zfspool" "ssd_mixed" {
   id       = "ssd-mixed"
   zfs_pool = "VM"
   content  = ["rootdir", "images"]
-  # New zvols are sparse: the host's storage.cfg has "sparse 1". Without
-  # this line, an apply turns it off again.
+  # New zvols are sparse, as storage.cfg on the host says. Without this line, an
+  # apply turns that off.
   thin_provision = true
 }
 
@@ -60,9 +46,8 @@ resource "proxmox_storage_zfspool" "hdd_20t" {
   nodes    = [local.nodes.jd.name]
 }
 
-# Orphan: pinned to jd-proxmox-01, a node that no longer exists. Declared here
-# so it shows up in state rather than being silently invisible; safe to remove
-# with `pvesm remove NAS` once you are happy it is dead.
+# A leftover of jd-proxmox-01, a node that is gone. It is here so that the
+# state shows it. To remove it, run `pvesm remove NAS`.
 resource "proxmox_storage_lvmthin" "nas_orphan" {
   id           = "NAS"
   volume_group = "NAS"
