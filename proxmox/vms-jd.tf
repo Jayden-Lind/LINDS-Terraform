@@ -784,7 +784,7 @@ resource "proxmox_virtual_environment_file" "jump_cloud_config" {
           (
             set -e
             cd /tmp
-            K9S=v0.51.0
+            K9S=v0.60.0
             curl -fsSL -O https://github.com/derailed/k9s/releases/download/$K9S/k9s_Linux_amd64.tar.gz
             curl -fsSL -O https://github.com/derailed/k9s/releases/download/$K9S/checksums.sha256
             # Anchored: the checksums file also lists an .sbom.json that is not
