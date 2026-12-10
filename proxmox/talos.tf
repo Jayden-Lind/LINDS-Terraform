@@ -10,7 +10,7 @@ locals {
   #
   # CAUTION: Change kubernetes_version to a new minor only after all nodes run
   # a Talos that supports it. A patch release can go with a Talos change.
-  talos_version      = "v1.14.7"
+  talos_version      = "v1.14.8"
   kubernetes_version = "v1.37.4"
 
   # The version of the machine config format. It is not the installed Talos
