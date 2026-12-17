@@ -2,7 +2,7 @@
 # nodes reach the API server through KubePrism on localhost:7445.
 
 locals {
-  cilium_version = "1.20.5"
+  cilium_version = "1.20.6"
 
   # BGP: each site peers with its router. Cilium advertises the PodCIDRs, the
   # LoadBalancer addresses and the ClusterIPs, so the LAN reaches each Service.
