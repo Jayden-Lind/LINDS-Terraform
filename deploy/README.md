@@ -92,8 +92,10 @@ runs.
   `KubePodNotReady` fires after 15 minutes. Unsealing is still by hand.
 - **Downgrade Talos, or skip a minor release.** Either stops the deploy before
   it upgrades any node.
-- **Check that Talos supports a new Kubernetes minor.** Merging is deploying,
-  so check the support matrix before merging one (see `renovate.json5`).
+- **Check that Talos supports a new Kubernetes minor.** Talos refuses the
+  machine config of a minor that it does not support, so the deploy fails at
+  its first step and changes nothing. `renovate.json5` holds the Kubernetes
+  minor for that reason: change its limit together with the Talos minor.
 
 ## Why the runner is in a private repository
 
