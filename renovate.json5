@@ -41,9 +41,9 @@
       // once Sidero has built it.
       //
       // Renovate CANNOT tell whether the running Talos supports a new
-      // Kubernetes minor, and the deploy does not check either: merging is
-      // deploying. Before merging a minor, check the support matrix for the
-      // Talos version above:
+      // Kubernetes minor, so the package rule "kubernetes" below holds the
+      // minor at the newest one that the Talos above supports. The support
+      // matrix:
       //   https://www.talos.dev/latest/introduction/support-matrix/
       customType: "regex",
       managerFilePatterns: ["/^proxmox/talos\\.tf$/"],
@@ -96,6 +96,16 @@
       prBodyNotes: [
         "A merge deploys this at once: the workflow Deploy starts the deploy on jd-jump-01 (deploy/README.md). A Talos update restarts each node, one at a time.",
       ],
+    },
+    {
+      // Talos 1.14 refuses the machine config of Kubernetes 1.38 ("too new
+      // to be used with Talos 1.14.8"): the deploy of v1.38.0 failed at its
+      // first step on 2026-12-17, and nothing changed on the nodes.
+      // When talos_version moves to a new minor and all nodes run it, change
+      // this limit to the newest Kubernetes minor in its support matrix.
+      // Patch releases of the minor in use still get a pull request.
+      matchDepNames: ["kubernetes"],
+      allowedVersions: "<1.38.0",
     },
     {
       // The root module and modules/talos-node must ask for the same
