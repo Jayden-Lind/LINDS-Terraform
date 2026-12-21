@@ -545,7 +545,7 @@ check_vault() {
   local sealed
   sealed=$(kubectl exec "${vault_pod[@]}" -- vault status -format=json 2> /dev/null | jq -r '.sealed' 2> /dev/null || true)
   if [[ $sealed == true ]]; then
-    log "Vault is sealed (a drain of its node restarts it): unseal it with vault operator unseal."
+    log "Vault is sealed: a drain of its node restarted it, and it did not unseal itself. See docs/vault-unseal.md in LINDS-Kubernetes."
     notes+=("Vault is sealed")
   elif [[ $sealed != false ]]; then
     log "warning: could not ask Vault whether it is sealed"

@@ -8,7 +8,7 @@ proxmox_api_token = "root@pam!terraform=00000000-0000-0000-0000-000000000000"
 # proxmox_username = "root@pam"
 # proxmox_password = "xxx"
 
-# Used for snippet uploads and the ZFS/NFS reconcilers in zfs.tf.
+# SSH uploads the snippets and writes the NFS exports (nfs.tf).
 proxmox_ssh_username = "root"
 
 # Prefer a key over a password:

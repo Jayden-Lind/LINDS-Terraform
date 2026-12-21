@@ -30,7 +30,7 @@ resource "proxmox_storage_zfspool" "ssd_mixed" {
 }
 
 # NAS-SSD: 5-wide raidz1 of 4 TB SATA SSDs.
-# Single consumer: the 14.2 TiB zvol attached to JD-DC-01 as scsi1.
+# One consumer: the 14.2 TiB data disk of JD-FS-01 (1113), scsi1.
 resource "proxmox_storage_zfspool" "nas_ssd" {
   id       = "NAS-SSD"
   zfs_pool = "NAS-SSD"
