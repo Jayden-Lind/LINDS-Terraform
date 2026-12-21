@@ -19,7 +19,7 @@ output "talos_installer_images" {
 }
 
 output "vm_ids" {
-  description = "Proxmox VMIDs of every guest managed by this module."
+  description = "Proxmox VMIDs of the guests in vms-*.tf and the Talos nodes. The two hosts use the same numbers for different VMs."
   value = merge(
     module.talos_cp_jd.vm_ids,
     module.talos_workers_jd.vm_ids,

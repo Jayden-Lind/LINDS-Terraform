@@ -88,8 +88,9 @@ runs.
 - **`bootstrap/` and `packer/`.** `bootstrap/` keeps local state in the
   working checkout and holds the state backend itself.
 - **Unseal Vault.** A Talos upgrade drains `vault-0`'s node, and Vault restarts
-  sealed. The deploy says so in its log and its GitHub status, and
-  `KubePodNotReady` fires after 15 minutes. Unsealing is still by hand.
+  sealed. Vault then unseals itself (LINDS-Kubernetes,
+  `docs/vault-unseal.md`). The deploy asks Vault at the end. If Vault is
+  sealed, the deploy says so in its log and its GitHub status.
 - **Downgrade Talos, or skip a minor release.** Either stops the deploy before
   it upgrades any node.
 - **Check that Talos supports a new Kubernetes minor.** Talos refuses the
@@ -294,8 +295,9 @@ installer onto it and run the upgrade again:
 talosctl --nodes $node image pull --namespace system "$AMD"
 ```
 
-Vault is sealed again whenever its pod restarts, which a drain of its node
-does. It needs unsealing by hand afterwards.
+Vault is sealed whenever its pod restarts, which a drain of its node does.
+It unseals itself after a few seconds. If it does not, see
+`docs/vault-unseal.md` in LINDS-Kubernetes.
 
 To move to a new Talos release, bump `local.talos_version` in
 `proxmox/talos.tf` and re-run the above. Note that the schematic ID is a hash of
@@ -315,21 +317,41 @@ same in one command, but for the Talos VMs it has failed more often than not
 (`VM quit/powerdown failed` in the task log), and a failed `qm reboot` leaves
 the VM off.
 
-```shell
-terraform -chdir=proxmox output vm_ids       # node name -> VMID
-qm pending 102                               # on the Proxmox host: what is waiting
+**WARNING:** Find the VM by its name, not by a number that you remember. The
+two Proxmox hosts use the same numbers for different VMs. `102` is
+`talos-worker-01` on `jd-proxmox-02`, but a retired Windows server on
+`linds-proxmox-01`. If you start a retired server, it can damage the data of
+the server that replaced it.
 
-kubectl drain talos-worker-01 --ignore-daemonsets --delete-emptydir-data
-talosctl --nodes 10.0.53.201 shutdown --force --wait   # --force: already drained
-qm status 102                                # wait for "stopped"
-qm start 102
-kubectl wait --for=condition=Ready node/talos-worker-01 --timeout=10m
-kubectl uncordon talos-worker-01
-```
+1. Drain the node and shut it down:
+
+   ```shell
+   node=talos-worker-01 ip=10.0.53.201
+   kubectl drain "$node" --ignore-daemonsets --delete-emptydir-data
+   talosctl --nodes "$ip" shutdown --force --wait   # --force: already drained
+   ```
+
+2. On the Proxmox host of the node, start it again. The second line stops if
+   the VM is not on this host:
+
+   ```shell
+   node=talos-worker-01
+   id=$(qm list | awk -v name="$node" '$2 == name { print $1 }'); echo "$node: VM ${id:?not on this host}"
+   qm pending "$id"    # what is waiting
+   qm status "$id"     # wait for "stopped"
+   qm start "$id"
+   ```
+
+3. Put the node back into use:
+
+   ```shell
+   kubectl wait --for=condition=Ready "node/$node" --timeout=10m
+   kubectl uncordon "$node"
+   ```
 
 One node at a time, moving the CNPG primary first as above. To combine it with
 a Talos upgrade under a single drain, run `talosctl upgrade --drain=false`
-between the `kubectl wait` and the `uncordon`.
+between the two commands of step 3.
 
 A pending change also lands by itself the next time the Proxmox host is
 rebooted. To confirm the CPU flags in `locals.tf` (`guest_cpu_flags`) are live:

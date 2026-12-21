@@ -41,9 +41,6 @@ module "talos_workers_jd" {
   cdrom_file_id  = proxmox_virtual_environment_download_file.talos_iso_jd.id
 }
 
-# JD-VyOS-01 (1100), the old router, is not managed here. It has a NIC at net1
-# and none at net0, and the provider would add a net0 to it.
-
 # JD-DC-01-old (1102): the domain controller that VM 1114 replaced. It is
 # stopped. Delete it, and this resource, when the owner says.
 
