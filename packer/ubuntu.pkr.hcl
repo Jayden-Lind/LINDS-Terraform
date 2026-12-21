@@ -16,11 +16,10 @@ packer {
 }
 
 source "proxmox-iso" "ubuntu" {
-  proxmox_url              = var.proxmox_url
-  username                 = var.proxmox_username
-  password                 = var.proxmox_password
-  node                     = var.proxmox_node
-  insecure_skip_tls_verify = true
+  proxmox_url = var.proxmox_url
+  username    = var.proxmox_username
+  password    = var.proxmox_password
+  node        = var.proxmox_node
 
   vm_id                = var.template_vm_id
   vm_name              = "packer-${var.template_name}"

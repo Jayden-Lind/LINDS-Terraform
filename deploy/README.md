@@ -122,7 +122,11 @@ PodDisruptionBudget.
 ## Install
 
 1. Install the runner. See the README of LINDS-Deploy.
-2. On `jd-jump-01`, as `jayden`, make the clone of the deploy and the clone of
+2. Make the computer trust the internal CA. The certificates of the two
+   Proxmox hosts are from it, and Terraform and Packer check them.
+   LINDS-Ansible does this on `jd-jump-01`: `playbooks/jump.yml`, tag
+   `certificates`.
+3. On `jd-jump-01`, as `jayden`, make the clone of the deploy and the clone of
    the previews, and install the two units:
 
    ```shell
@@ -133,9 +137,9 @@ PodDisruptionBudget.
    systemctl --user daemon-reload
    ```
 
-3. Read what a deploy would do:
+4. Read what a deploy would do:
    `~/.local/state/linds-tf-deploy/repo/deploy/linds-tf-deploy --dry-run`
-4. Put the secret `DEPLOY_TOKEN` in the environment `deploy` of this
+5. Put the secret `DEPLOY_TOKEN` in the environment `deploy` of this
    repository. See the README of LINDS-Deploy.
 
 It reads `~/LINDS-Terraform/proxmox/terraform.tfvars` and `backend.conf`
