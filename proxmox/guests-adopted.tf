@@ -1,91 +1,19 @@
-# Guests made by hand or by Packer. The attributes are what Proxmox reported
-# at the import. Each resource has prevent_destroy and
-# reboot_after_update = false. Packer manages the templates: Terraform ignores
-# their changes.
+# Guests made by hand or by Packer.
+#
+# The guests: the attributes are what Proxmox reported at the import. Each has
+# prevent_destroy and reboot_after_update = false.
+#
+# The templates: Packer makes them (../packer). Terraform keeps only their
+# identity, so that a plan shows each VM of the hosts and nobody destroys a
+# template by accident. It ignores all their changes: more attributes here
+# would have no effect.
 
 # Ubuntu 26.04 template (150), built by Packer.
 resource "proxmox_virtual_environment_vm" "jd_ubuntu_template" {
-  acpi                                 = true
-  bios                                 = "ovmf"
-  boot_order                           = ["scsi0", "net0"]
-  delete_unreferenced_disks_on_destroy = true
-  description                          = "Ubuntu 26.04 LTS, built by Packer"
-  keyboard_layout                      = "en-us"
-  machine                              = "q35"
-  migrate                              = false
-  name                                 = "ubuntu"
-  network_device = [{
-    bridge       = "vmbr0"
-    disconnected = false
-    enabled      = true
-    firewall     = false
-    mac_address  = "7A:5B:63:9F:6F:DD"
-    model        = "virtio"
-    mtu          = 0
-    queues       = 0
-    rate_limit   = 0
-    trunks       = ""
-    vlan_id      = 0
-  }]
-  node_name           = "jd-proxmox-02"
-  on_boot             = false
-  protection          = false
-  purge_on_destroy    = true
-  reboot              = false
-  reboot_after_update = false
-  scsi_hardware       = "virtio-scsi-single"
-  started             = false
-  stop_on_destroy     = false
-  tablet_device       = true
-  tags                = []
-  template            = true
-  timeout_clone       = 1800
-  timeout_create      = 1800
-  timeout_migrate     = 1800
-  timeout_reboot      = 1800
-  timeout_shutdown_vm = 1800
-  timeout_start_vm    = 1800
-  timeout_stop_vm     = 300
-  vm_id               = 150
-  agent {
-    enabled = true
-    timeout = "15m"
-    trim    = false
-    type    = "virtio"
-  }
-  cpu {
-    cores      = 4
-    flags      = []
-    hotplugged = 0
-    limit      = 0
-    numa       = false
-    sockets    = 1
-    type       = "host"
-  }
-  disk {
-    aio               = "io_uring"
-    backup            = true
-    cache             = "none"
-    datastore_id      = "local-lvm"
-    discard           = "ignore"
-    file_format       = "raw"
-    interface         = "scsi0"
-    iothread          = true
-    path_in_datastore = "base-150-disk-0"
-    queues            = 0
-    replicate         = false
-    size              = 16
-    ssd               = false
-  }
-  memory {
-    dedicated      = 4096
-    floating       = 0
-    keep_hugepages = false
-    shared         = 0
-  }
-  operating_system {
-    type = "l26"
-  }
+  node_name = "jd-proxmox-02"
+  vm_id     = 150
+  name      = "ubuntu"
+  template  = true
 
   lifecycle {
     prevent_destroy = true
@@ -96,93 +24,10 @@ resource "proxmox_virtual_environment_vm" "jd_ubuntu_template" {
 # Windows Server 2025 template (160), built by Packer (../packer/windows).
 # Clone source for the Windows VMs at JD (local.windows_template_vm_id).
 resource "proxmox_virtual_environment_vm" "jd_windows_template" {
-  acpi                                 = true
-  bios                                 = "ovmf"
-  boot_order                           = ["scsi0", "net0"]
-  delete_unreferenced_disks_on_destroy = true
-  description                          = "Windows Server 2025 Standard Evaluation (Desktop Experience), built by Packer"
-  keyboard_layout                      = "en-us"
-  machine                              = "pc-q35-11.0+pve2"
-  migrate                              = false
-  name                                 = "windows-server-2025"
-  network_device = [{
-    bridge       = "vmbr0"
-    disconnected = false
-    enabled      = true
-    firewall     = false
-    mac_address  = "4E:5B:AC:43:4D:23"
-    model        = "virtio"
-    mtu          = 0
-    queues       = 0
-    rate_limit   = 0
-    trunks       = ""
-    vlan_id      = 0
-  }]
-  node_name           = "jd-proxmox-02"
-  on_boot             = false
-  protection          = false
-  purge_on_destroy    = true
-  reboot              = false
-  reboot_after_update = false
-  scsi_hardware       = "virtio-scsi-single"
-  started             = false
-  stop_on_destroy     = false
-  tablet_device       = true
-  tags                = []
-  template            = true
-  timeout_clone       = 1800
-  timeout_create      = 1800
-  timeout_migrate     = 1800
-  timeout_reboot      = 1800
-  timeout_shutdown_vm = 1800
-  timeout_start_vm    = 1800
-  timeout_stop_vm     = 300
-  vm_id               = 160
-  agent {
-    enabled = true
-    timeout = "15m"
-    trim    = false
-    type    = "virtio"
-  }
-  cpu {
-    cores      = 4
-    flags      = []
-    hotplugged = 0
-    limit      = 0
-    numa       = false
-    sockets    = 1
-    type       = "host"
-  }
-  disk {
-    aio               = "io_uring"
-    backup            = true
-    cache             = "none"
-    datastore_id      = "ssd-mixed"
-    discard           = "on"
-    file_format       = "raw"
-    interface         = "scsi0"
-    iothread          = true
-    path_in_datastore = "base-160-disk-1"
-    queues            = 0
-    replicate         = false
-    size              = 60
-    ssd               = true
-  }
-  efi_disk {
-    datastore_id      = "ssd-mixed"
-    file_format       = "raw"
-    pre_enrolled_keys = true
-    type              = "4m"
-  }
-  memory {
-    dedicated      = 8192
-    floating       = 0
-    keep_hugepages = false
-    shared         = 0
-  }
-  operating_system {
-    type = "win11"
-  }
+  node_name = "jd-proxmox-02"
+  vm_id     = 160
+  name      = "windows-server-2025"
+  template  = true
 
   lifecycle {
     prevent_destroy = true
@@ -742,97 +587,11 @@ resource "proxmox_virtual_environment_vm" "linds_dc2_old" {
 
 # CentOS 9 template (109), built by Packer.
 resource "proxmox_virtual_environment_vm" "linds_centos_template" {
-  provider                             = proxmox.linds
-  acpi                                 = true
-  bios                                 = "ovmf"
-  boot_order                           = ["scsi0", "ide2", "net0"]
-  delete_unreferenced_disks_on_destroy = true
-  description                          = "packer generated centos-9"
-  keyboard_layout                      = "en-us"
-  machine                              = "q35"
-  migrate                              = false
-  name                                 = "centos-9"
-  network_device = [{
-    bridge       = "vmbr0"
-    disconnected = false
-    enabled      = true
-    firewall     = true
-    mac_address  = "E6:E1:07:48:B7:1E"
-    model        = "virtio"
-    mtu          = 0
-    queues       = 0
-    rate_limit   = 0
-    trunks       = ""
-    vlan_id      = 300
-  }]
-  node_name           = "linds-proxmox-01"
-  on_boot             = false
-  protection          = false
-  purge_on_destroy    = true
-  reboot              = false
-  reboot_after_update = false
-  scsi_hardware       = "virtio-scsi-single"
-  started             = false
-  stop_on_destroy     = false
-  tablet_device       = true
-  tags                = []
-  template            = true
-  timeout_clone       = 1800
-  timeout_create      = 1800
-  timeout_migrate     = 1800
-  timeout_reboot      = 1800
-  timeout_shutdown_vm = 1800
-  timeout_start_vm    = 1800
-  timeout_stop_vm     = 300
-  vm_id               = 109
-  agent {
-    enabled = true
-    timeout = "15m"
-    trim    = false
-    type    = "virtio"
-  }
-  cdrom {
-    file_id   = "none"
-    interface = "ide2"
-  }
-  cpu {
-    cores      = 4
-    flags      = []
-    hotplugged = 0
-    limit      = 0
-    numa       = false
-    sockets    = 1
-    type       = "host"
-  }
-  disk {
-    aio               = "io_uring"
-    backup            = true
-    cache             = "none"
-    datastore_id      = "local-lvm"
-    discard           = "on"
-    file_format       = "raw"
-    interface         = "scsi0"
-    iothread          = true
-    path_in_datastore = "base-109-disk-0"
-    queues            = 0
-    replicate         = true
-    size              = 16
-    ssd               = true
-  }
-  initialization {
-    datastore_id = "local-lvm"
-    interface    = "ide0"
-    upgrade      = true
-  }
-  memory {
-    dedicated      = 4096
-    floating       = 0
-    keep_hugepages = false
-    shared         = 0
-  }
-  operating_system {
-    type = "l26"
-  }
+  provider  = proxmox.linds
+  node_name = "linds-proxmox-01"
+  vm_id     = 109
+  name      = "centos-9"
+  template  = true
 
   lifecycle {
     prevent_destroy = true
@@ -843,88 +602,11 @@ resource "proxmox_virtual_environment_vm" "linds_centos_template" {
 # Ubuntu template (150), built by Packer. Clone source for LINDS-Plex-01
 # (local.ubuntu_template_vm_id).
 resource "proxmox_virtual_environment_vm" "linds_ubuntu_template" {
-  provider                             = proxmox.linds
-  acpi                                 = true
-  bios                                 = "ovmf"
-  boot_order                           = ["scsi0", "net0"]
-  delete_unreferenced_disks_on_destroy = true
-  description                          = "packer generated ubuntu"
-  keyboard_layout                      = "en-us"
-  machine                              = "q35"
-  migrate                              = false
-  name                                 = "ubuntu"
-  network_device = [{
-    bridge       = "vmbr0"
-    disconnected = false
-    enabled      = true
-    firewall     = false
-    mac_address  = "F2:7E:38:25:6F:13"
-    model        = "virtio"
-    mtu          = 0
-    queues       = 0
-    rate_limit   = 0
-    trunks       = ""
-    vlan_id      = 0
-  }]
-  node_name           = "linds-proxmox-01"
-  on_boot             = false
-  protection          = false
-  purge_on_destroy    = true
-  reboot              = false
-  reboot_after_update = false
-  scsi_hardware       = "virtio-scsi-single"
-  started             = false
-  stop_on_destroy     = false
-  tablet_device       = true
-  tags                = []
-  template            = true
-  timeout_clone       = 1800
-  timeout_create      = 1800
-  timeout_migrate     = 1800
-  timeout_reboot      = 1800
-  timeout_shutdown_vm = 1800
-  timeout_start_vm    = 1800
-  timeout_stop_vm     = 300
-  vm_id               = 150
-  agent {
-    enabled = true
-    timeout = "15m"
-    trim    = false
-    type    = "virtio"
-  }
-  cpu {
-    cores      = 4
-    flags      = []
-    hotplugged = 0
-    limit      = 0
-    numa       = false
-    sockets    = 1
-    type       = "qemu64"
-  }
-  disk {
-    aio               = "io_uring"
-    backup            = true
-    cache             = "none"
-    datastore_id      = "local-lvm"
-    discard           = "on"
-    file_format       = "raw"
-    interface         = "scsi0"
-    iothread          = true
-    path_in_datastore = "base-150-disk-0"
-    queues            = 0
-    replicate         = false
-    size              = 16
-    ssd               = true
-  }
-  memory {
-    dedicated      = 4096
-    floating       = 0
-    keep_hugepages = false
-    shared         = 0
-  }
-  operating_system {
-    type = "l26"
-  }
+  provider  = proxmox.linds
+  node_name = "linds-proxmox-01"
+  vm_id     = 150
+  name      = "ubuntu"
+  template  = true
 
   lifecycle {
     prevent_destroy = true
@@ -935,88 +617,11 @@ resource "proxmox_virtual_environment_vm" "linds_ubuntu_template" {
 # Ubuntu 26.04 template (151), built by Packer. Clone source for
 # LINDS-Torrent-02.
 resource "proxmox_virtual_environment_vm" "linds_ubuntu26_template" {
-  provider                             = proxmox.linds
-  acpi                                 = true
-  bios                                 = "ovmf"
-  boot_order                           = ["scsi0", "net0"]
-  delete_unreferenced_disks_on_destroy = true
-  description                          = "packer generated ubuntu 26.04"
-  keyboard_layout                      = "en-us"
-  machine                              = "q35"
-  migrate                              = false
-  name                                 = "ubuntu-26"
-  network_device = [{
-    bridge       = "vmbr0"
-    disconnected = false
-    enabled      = true
-    firewall     = false
-    mac_address  = "F6:78:33:A5:E6:7B"
-    model        = "virtio"
-    mtu          = 0
-    queues       = 0
-    rate_limit   = 0
-    trunks       = ""
-    vlan_id      = 0
-  }]
-  node_name           = "linds-proxmox-01"
-  on_boot             = false
-  protection          = false
-  purge_on_destroy    = true
-  reboot              = false
-  reboot_after_update = false
-  scsi_hardware       = "virtio-scsi-single"
-  started             = false
-  stop_on_destroy     = false
-  tablet_device       = true
-  tags                = []
-  template            = true
-  timeout_clone       = 1800
-  timeout_create      = 1800
-  timeout_migrate     = 1800
-  timeout_reboot      = 1800
-  timeout_shutdown_vm = 1800
-  timeout_start_vm    = 1800
-  timeout_stop_vm     = 300
-  vm_id               = 151
-  agent {
-    enabled = true
-    timeout = "15m"
-    trim    = false
-    type    = "virtio"
-  }
-  cpu {
-    cores      = 4
-    flags      = []
-    hotplugged = 0
-    limit      = 0
-    numa       = false
-    sockets    = 1
-    type       = "host"
-  }
-  disk {
-    aio               = "io_uring"
-    backup            = true
-    cache             = "none"
-    datastore_id      = "local-lvm"
-    discard           = "on"
-    file_format       = "raw"
-    interface         = "scsi0"
-    iothread          = true
-    path_in_datastore = "base-151-disk-0"
-    queues            = 0
-    replicate         = false
-    size              = 16
-    ssd               = true
-  }
-  memory {
-    dedicated      = 4096
-    floating       = 0
-    keep_hugepages = false
-    shared         = 0
-  }
-  operating_system {
-    type = "l26"
-  }
+  provider  = proxmox.linds
+  node_name = "linds-proxmox-01"
+  vm_id     = 151
+  name      = "ubuntu-26"
+  template  = true
 
   lifecycle {
     prevent_destroy = true
@@ -1027,94 +632,11 @@ resource "proxmox_virtual_environment_vm" "linds_ubuntu26_template" {
 # Windows Server 2025 template (160), built by Packer (../packer/windows).
 # Clone source for the Windows VMs at LINDS (local.windows_template_vm_id).
 resource "proxmox_virtual_environment_vm" "linds_windows_template" {
-  provider                             = proxmox.linds
-  acpi                                 = true
-  bios                                 = "ovmf"
-  boot_order                           = ["scsi0", "net0"]
-  delete_unreferenced_disks_on_destroy = true
-  description                          = "Windows Server 2025 Standard Evaluation (Desktop Experience), built by Packer"
-  keyboard_layout                      = "en-us"
-  machine                              = "pc-q35-11.0+pve2"
-  migrate                              = false
-  name                                 = "windows-server-2025"
-  network_device = [{
-    bridge       = "vmbr0"
-    disconnected = false
-    enabled      = true
-    firewall     = false
-    mac_address  = "5A:E4:FD:E7:7D:F1"
-    model        = "virtio"
-    mtu          = 0
-    queues       = 0
-    rate_limit   = 0
-    trunks       = ""
-    vlan_id      = 300
-  }]
-  node_name           = "linds-proxmox-01"
-  on_boot             = false
-  protection          = false
-  purge_on_destroy    = true
-  reboot              = false
-  reboot_after_update = false
-  scsi_hardware       = "virtio-scsi-single"
-  started             = false
-  stop_on_destroy     = false
-  tablet_device       = true
-  tags                = []
-  template            = true
-  timeout_clone       = 1800
-  timeout_create      = 1800
-  timeout_migrate     = 1800
-  timeout_reboot      = 1800
-  timeout_shutdown_vm = 1800
-  timeout_start_vm    = 1800
-  timeout_stop_vm     = 300
-  vm_id               = 160
-  agent {
-    enabled = true
-    timeout = "15m"
-    trim    = false
-    type    = "virtio"
-  }
-  cpu {
-    cores      = 4
-    flags      = []
-    hotplugged = 0
-    limit      = 0
-    numa       = false
-    sockets    = 1
-    type       = "host"
-  }
-  disk {
-    aio               = "io_uring"
-    backup            = true
-    cache             = "none"
-    datastore_id      = "local-lvm"
-    discard           = "on"
-    file_format       = "raw"
-    interface         = "scsi0"
-    iothread          = true
-    path_in_datastore = "base-160-disk-1"
-    queues            = 0
-    replicate         = false
-    size              = 60
-    ssd               = true
-  }
-  efi_disk {
-    datastore_id      = "local-lvm"
-    file_format       = "raw"
-    pre_enrolled_keys = true
-    type              = "4m"
-  }
-  memory {
-    dedicated      = 8192
-    floating       = 0
-    keep_hugepages = false
-    shared         = 0
-  }
-  operating_system {
-    type = "win11"
-  }
+  provider  = proxmox.linds
+  node_name = "linds-proxmox-01"
+  vm_id     = 160
+  name      = "windows-server-2025"
+  template  = true
 
   lifecycle {
     prevent_destroy = true
