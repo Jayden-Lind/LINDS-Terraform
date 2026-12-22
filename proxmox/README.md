@@ -67,7 +67,9 @@ guest that does not agree with the code.
 - **A Talos schematic ID is a hash of its content.** A new order of
   `extraKernelArgs` gives a new installer image on each node. Add to the end.
 - **The routers and the Windows servers have `prevent_destroy`.**
-  LINDS-Router-01 and LINDS-DC also have the Proxmox `protection` flag.
+  LINDS-Router-01, LINDS-DC and JD-FS-01 also have the Proxmox `protection`
+  flag. Proxmox then refuses to remove the VM or one of its disks. Before you
+  move a disk of such a VM, set the flag to `0`.
   Terraform ignores which links of LINDS-Router-01 are up.
 - **The data disks of the file servers are not in Terraform.** The module
   `windows-server` ignores `disk`. Do not add a `disk` block for a data disk:
