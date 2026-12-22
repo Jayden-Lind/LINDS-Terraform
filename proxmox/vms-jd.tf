@@ -156,6 +156,9 @@ module "jd_fs_01" {
   network_queues = 8
 
   startup = { order = 3, up_delay = 60 } # after JD-DC-01
+
+  # The VM owns the data disk. If Proxmox removes the VM, it deletes the disk.
+  protection = true
 }
 
 # JD-FS-01-old (1103): the file server that VM 1113 replaced. It is stopped,
