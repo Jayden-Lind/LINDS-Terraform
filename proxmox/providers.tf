@@ -3,12 +3,13 @@ locals {
   use_api_token = var.proxmox_api_token != null && var.proxmox_api_token != ""
 }
 
+# The certificates of the two hosts are from the internal CA. The computer that
+# runs Terraform must trust it (deploy/README.md, "Install").
 provider "proxmox" {
   endpoint  = var.proxmox_endpoint
   api_token = local.use_api_token ? var.proxmox_api_token : null
   username  = local.use_api_token ? null : var.proxmox_username
   password  = local.use_api_token ? null : var.proxmox_password
-  insecure  = true
   tmp_dir   = "/var/tmp"
 
   # SSH uploads the snippets and writes the NFS exports.
@@ -30,7 +31,6 @@ provider "proxmox" {
   api_token = local.use_api_token ? var.proxmox_api_token : null
   username  = local.use_api_token ? null : var.proxmox_username
   password  = local.use_api_token ? null : var.proxmox_password
-  insecure  = true
   tmp_dir   = "/var/tmp"
 
   ssh {

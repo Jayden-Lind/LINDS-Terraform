@@ -9,6 +9,10 @@ clones.
 
 ## Ubuntu template
 
+The computer that runs Packer must trust the internal CA, because the
+certificate of the Proxmox host is from it ([deploy](../deploy/README.md),
+"Install").
+
 1. Copy `packer_jd.pkrvars.hcl.example` to `packer_jd.pkrvars.hcl`. Put your
    values in it.
 2. Run `packer init .`
