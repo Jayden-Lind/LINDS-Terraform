@@ -234,8 +234,7 @@ resource "proxmox_virtual_environment_vm" "linds_dc2" {
 }
 
 # LINDS-DC (113): a domain controller, the CA and the LINDS file server, cloned
-# from the Windows template. VM 102, which it replaced, stays switched off: it
-# owns the NAS disk.
+# from the Windows template. It replaced VM 102, which stays switched off.
 resource "proxmox_virtual_environment_vm" "linds_dc" {
   provider  = proxmox.linds
   name      = "LINDS-DC"
@@ -267,6 +266,8 @@ resource "proxmox_virtual_environment_vm" "linds_dc" {
   # Pinned, as the template is: Windows notices when its chipset version moves.
   machine = "pc-q35-11.0+pve2"
   on_boot = true
+
+  protection = true # see the lifecycle block
 
   # A change of an attribute must not restart a domain controller.
   reboot_after_update = false
@@ -315,11 +316,14 @@ resource "proxmox_virtual_environment_vm" "linds_dc" {
     vlan_id = 300
   }
 
-  # NOTE: The NAS data disk is not in this resource. It belongs to VM 102
-  # (NAS:vm-102-disk-0), and LINDS-Ansible attaches it
-  # (playbooks/windows/data-disk.yml). `disk` is ignored, so Terraform does not
-  # detach or resize it.
+  # NOTE: The NAS data disk (NAS:vm-113-disk-0) is not in this resource.
+  # LINDS-Ansible attaches it (playbooks/windows/data-disk.yml). `disk` is
+  # ignored, so Terraform does not detach or resize it.
+  #
+  # WARNING: The VM owns that disk. If the VM is destroyed, the disk is deleted.
+  # So Terraform refuses to destroy it, and `protection` makes Proxmox refuse.
   lifecycle {
+    prevent_destroy = true
     # The clone source is only read at create time.
     ignore_changes = [clone, disk]
   }

@@ -257,14 +257,14 @@ resource "proxmox_virtual_environment_vm" "linds_truenas" {
   }
 }
 
-# LINDS-DC-old (102): switched off. It OWNS NAS:vm-102-disk-0, the data disk
-# of LINDS-DC (113).
-# WARNING: Never start it and never destroy it. A destroy deletes that disk.
+# LINDS-DC-old (102): the LINDS-DC that 113 replaced, switched off. It has only
+# its old system disk: the NAS disk went to 113 on 2026-12-22.
+# WARNING: Never start it. It has the name and the address of LINDS-DC.
 resource "proxmox_virtual_environment_vm" "linds_dc_old" {
   provider                             = proxmox.linds
   acpi                                 = true
   bios                                 = "ovmf"
-  boot_order                           = ["scsi0", "scsi1", "sata0"]
+  boot_order                           = ["scsi0", "sata0"]
   delete_unreferenced_disks_on_destroy = true
   keyboard_layout                      = "en-us"
   machine                              = "pc-q35-10.1"
@@ -337,21 +337,6 @@ resource "proxmox_virtual_environment_vm" "linds_dc_old" {
     size              = 100
     ssd               = true
   }
-  disk {
-    aio               = "io_uring"
-    backup            = false
-    cache             = "none"
-    datastore_id      = "NAS"
-    discard           = "on"
-    file_format       = "raw"
-    interface         = "scsi1"
-    iothread          = false
-    path_in_datastore = "vm-102-disk-0"
-    queues            = 0
-    replicate         = true
-    size              = 11171
-    ssd               = false
-  }
   memory {
     dedicated      = 16384
     floating       = 0
@@ -374,14 +359,14 @@ resource "proxmox_virtual_environment_vm" "linds_dc_old" {
 }
 
 # LINDS-Backup-old (104): the old Backblaze VM, switched off as the fallback
-# for JD-Backup-01. It has LINDS-DC's NAS disk (owned by 102) attached.
+# for JD-Backup-01. It has no data disk; the description tells how to use it.
 resource "proxmox_virtual_environment_vm" "linds_backup_old" {
   provider                             = proxmox.linds
   acpi                                 = true
   bios                                 = "ovmf"
   boot_order                           = ["scsi0"]
   delete_unreferenced_disks_on_destroy = true
-  description                          = "OLD Backblaze VM, kept switched off as a fallback. Since 2026-11-06 the Backblaze runs are on jd-proxmox-02 (VM 1115 JD-Backup-01, ZFS clone of jd-fs-01 D:, LINDS-Ansible roles/backblaze). scsi1 is NAS:vm-102-disk-0, the live disk of linds-dc (VM 113): never start this VM while 113 runs. Delete it when Jayden says."
+  description                          = "OLD Backblaze VM, kept switched off as a fallback. Since 2026-11-06 the Backblaze runs are on jd-proxmox-02 (VM 1115 JD-Backup-01, ZFS clone of jd-fs-01 D:, LINDS-Ansible roles/backblaze). It has no data disk: the NAS disk is of LINDS-DC (VM 113). To use the fallback, stop 113, attach NAS:vm-113-disk-0 here as scsi1 (backup=0,cache=writeback,discard=on), and detach it before 113 starts again."
   keyboard_layout                      = "en-us"
   machine                              = "pc-q35-8.1"
   migrate                              = false
@@ -448,21 +433,6 @@ resource "proxmox_virtual_environment_vm" "linds_backup_old" {
     replicate         = true
     size              = 40
     ssd               = true
-  }
-  disk {
-    aio               = "io_uring"
-    backup            = false
-    cache             = "writeback"
-    datastore_id      = "NAS"
-    discard           = "on"
-    file_format       = "raw"
-    interface         = "scsi1"
-    iothread          = false
-    path_in_datastore = "vm-102-disk-0"
-    queues            = 0
-    replicate         = true
-    size              = 11171
-    ssd               = false
   }
   efi_disk {
     datastore_id      = "local-lvm"
