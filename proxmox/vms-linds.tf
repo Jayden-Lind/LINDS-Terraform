@@ -147,184 +147,52 @@ resource "proxmox_virtual_environment_vm" "linds_torrent" {
 # LINDS-DC2 (112): a domain controller and DNS server, cloned from the Windows
 # template (../packer/windows). LINDS-Ansible names it, joins it to the domain
 # and promotes it (docs/windows).
+module "linds_dc2" {
+  source    = "./modules/windows-server"
+  providers = { proxmox = proxmox.linds }
 
-resource "proxmox_virtual_environment_vm" "linds_dc2" {
-  provider  = proxmox.linds
-  name      = "LINDS-DC2"
-  vm_id     = 112
-  node_name = local.nodes.linds.name
+  name           = "LINDS-DC2"
+  vm_id          = 112
+  node_name      = local.nodes.linds.name
+  datastore_id   = local.datastores.linds
+  template_vm_id = local.windows_template_vm_id
 
-  # outputs.tf reads the DHCP address of the guest through the agent.
-  agent {
-    enabled = true
-  }
+  cores     = 4
+  affinity  = local.linds_numa[1]
+  memory    = 8192
+  disk_size = 100
 
-  # -nested-virt hides VT-x. With VT-x, Windows Server 2025 starts its own
-  # hypervisor, and the idle VM uses about ten times the CPU. Only this flag:
-  # on an Intel host, Proxmox adds hv_evmcs itself.
-  cpu {
-    type         = "host"
-    architecture = "x86_64"
-    cores        = 4
-    flags        = ["-nested-virt"]
-    affinity     = local.linds_numa[1]
-  }
+  network_queues = 4
+  vlan_id        = 300
 
-  memory {
-    dedicated = 8192
-    floating  = 0 # ballooning off
-  }
-
-  bios = "ovmf"
-  # Pinned, as the template is: Windows notices when its chipset version moves.
-  machine = "pc-q35-11.0+pve2"
-  on_boot = true
-
-  # A change of an attribute must not restart a domain controller.
-  reboot_after_update = false
-
-  boot_order    = ["scsi0"]
-  scsi_hardware = "virtio-scsi-single"
-
-  # A Windows OS type gives the guest a hardware clock in local time. Without
-  # it, the clock is hours wrong after a start, and Kerberos fails.
-  operating_system {
-    type = "win11"
-  }
-
-  startup {
-    order    = "10"
-    up_delay = "30"
-  }
-
-  clone {
-    vm_id = local.windows_template_vm_id
-  }
-
-  # Matches the template: a real EFI variable store with Secure Boot on.
-  efi_disk {
-    datastore_id      = local.datastores.linds
-    type              = "4m"
-    pre_enrolled_keys = true
-  }
-
-  # The disk of the template is 60 GB. Windows extends C: to this size on the
-  # first boot.
-  disk {
-    datastore_id = local.datastores.linds
-    interface    = "scsi0"
-    size         = 100
-    cache        = "none"
-    discard      = "on"
-    iothread     = true
-    ssd          = true
-  }
-
-  network_device {
-    bridge  = "vmbr0"
-    model   = "virtio"
-    queues  = 4
-    vlan_id = 300
-  }
-
-  lifecycle {
-    # The clone source is only read at create time.
-    ignore_changes = [clone]
-  }
+  startup = { order = 10, up_delay = 30 }
 }
 
 # LINDS-DC (113): a domain controller, the CA and the LINDS file server, cloned
 # from the Windows template. It replaced VM 102, which stays switched off.
-resource "proxmox_virtual_environment_vm" "linds_dc" {
-  provider  = proxmox.linds
-  name      = "LINDS-DC"
-  vm_id     = 113
-  node_name = local.nodes.linds.name
+#
+# NOTE: The NAS data disk (NAS:vm-113-disk-0) is not in Terraform.
+# LINDS-Ansible attaches it (playbooks/windows/data-disk.yml).
+module "linds_dc" {
+  source    = "./modules/windows-server"
+  providers = { proxmox = proxmox.linds }
 
-  # outputs.tf reads the DHCP address of the guest through the agent.
-  agent {
-    enabled = true
-  }
+  name           = "LINDS-DC"
+  vm_id          = 113
+  node_name      = local.nodes.linds.name
+  datastore_id   = local.datastores.linds
+  template_vm_id = local.windows_template_vm_id
 
-  # -nested-virt hides VT-x. With VT-x, Windows Server 2025 starts its own
-  # hypervisor, and the idle VM uses about ten times the CPU. Only this flag:
-  # on an Intel host, Proxmox adds hv_evmcs itself.
-  cpu {
-    type         = "host"
-    architecture = "x86_64"
-    cores        = 8
-    flags        = ["-nested-virt"]
-    affinity     = local.linds_numa[1]
-  }
+  cores     = 8
+  affinity  = local.linds_numa[1]
+  memory    = 16384
+  disk_size = 100
 
-  memory {
-    dedicated = 16384
-    floating  = 0 # ballooning off
-  }
+  network_queues = 8
+  vlan_id        = 300
 
-  bios = "ovmf"
-  # Pinned, as the template is: Windows notices when its chipset version moves.
-  machine = "pc-q35-11.0+pve2"
-  on_boot = true
+  startup = { order = 10, up_delay = 30 }
 
-  protection = true # see the lifecycle block
-
-  # A change of an attribute must not restart a domain controller.
-  reboot_after_update = false
-
-  boot_order    = ["scsi0"]
-  scsi_hardware = "virtio-scsi-single"
-
-  # A Windows OS type gives the guest a hardware clock in local time. Without
-  # it, the clock is hours wrong after a start, and Kerberos fails.
-  operating_system {
-    type = "win11"
-  }
-
-  startup {
-    order    = "10"
-    up_delay = "30"
-  }
-
-  clone {
-    vm_id = local.windows_template_vm_id
-  }
-
-  # Matches the template: a real EFI variable store with Secure Boot on.
-  efi_disk {
-    datastore_id      = local.datastores.linds
-    type              = "4m"
-    pre_enrolled_keys = true
-  }
-
-  # The disk of the template is 60 GB. Windows extends C: to this size on the
-  # first boot.
-  disk {
-    datastore_id = local.datastores.linds
-    interface    = "scsi0"
-    size         = 100
-    cache        = "none"
-    discard      = "on"
-    iothread     = true
-    ssd          = true
-  }
-
-  network_device {
-    bridge  = "vmbr0"
-    model   = "virtio"
-    queues  = 8
-    vlan_id = 300
-  }
-
-  # NOTE: The NAS data disk (NAS:vm-113-disk-0) is not in this resource.
-  # LINDS-Ansible attaches it (playbooks/windows/data-disk.yml). `disk` is
-  # ignored, so Terraform does not detach or resize it.
-  #
-  # WARNING: The VM owns that disk. If the VM is destroyed, the disk is deleted.
-  # So Terraform refuses to destroy it, and `protection` makes Proxmox refuse.
-  lifecycle {
-    prevent_destroy = true
-    # The clone source is only read at create time.
-    ignore_changes = [clone, disk]
-  }
+  # The VM owns the data disk. If Proxmox removes the VM, it deletes the disk.
+  protection = true
 }

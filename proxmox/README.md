@@ -20,6 +20,7 @@ This root module manages `jd-proxmox-02` (10.0.50.246), the guests on
 | `vms-linds-router.tf` | LINDS-Router-01 (114): the image, the VM, its cloud-init, and the content types of the `local` storage |
 | `guests-adopted.tf` | The guests that were made by hand or by Packer: the templates, LINDS-Truenas-01, JD-Backup-01 and the old VMs that are switched off |
 | `modules/talos-node/` | The VM of a Talos node |
+| `modules/windows-server/` | The VM of a Windows server |
 | `talos-schematic.tf` | The image factory schematics and the boot ISOs |
 | `talos.tf` | The machine configs, the bootstrap and the kubeconfig |
 | `cilium.tf` | The Helm release of Cilium and its BGP resources |
@@ -33,7 +34,7 @@ This root module manages `jd-proxmox-02` (10.0.50.246), the guests on
 2. Run `terraform init -backend-config=backend.conf`.
 3. Run `terraform plan`.
 4. Apply with targets, for example
-   `terraform apply -target=proxmox_virtual_environment_vm.linds_dc2`.
+   `terraform apply -target=module.linds_dc2`.
 
 Use an API token (`proxmox_api_token`). To make one, run
 `pveum user token add root@pam terraform --privsep 0` on the host. If there is
@@ -65,13 +66,15 @@ guest that does not agree with the code.
   to `true` before you add a second control plane node.
 - **A Talos schematic ID is a hash of its content.** A new order of
   `extraKernelArgs` gives a new installer image on each node. Add to the end.
-- **The routers have `prevent_destroy`.** LINDS-Router-01 also has the Proxmox
-  `protection` flag, and Terraform ignores which of its links are up.
-- **The data disks of the file servers are not in Terraform.** The resources
-  `jd_fs_01` and `linds_dc` ignore `disk`. Do not add a `disk` block for a
-  data disk: the provider cannot import a disk, and it would make a second
-  volume of the same size. LINDS-Ansible attaches the disks
-  (`playbooks/windows/data-disk.yml`).
+- **The routers and the Windows servers have `prevent_destroy`.**
+  LINDS-Router-01 and LINDS-DC also have the Proxmox `protection` flag.
+  Terraform ignores which links of LINDS-Router-01 are up.
+- **The data disks of the file servers are not in Terraform.** The module
+  `windows-server` ignores `disk`. Do not add a `disk` block for a data disk:
+  the provider cannot import a disk, and it would make a second volume of the
+  same size. LINDS-Ansible attaches the disks
+  (`playbooks/windows/data-disk.yml`). So `disk_size` is only for a new VM. To
+  make `C:` larger, use `qm disk resize`, then change the code.
 - **A VM reads a hardware change only when QEMU starts.** The Talos VMs, the
   Windows servers and the routers have `reboot_after_update = false`, so an
   apply leaves such a change pending. Stop and start the VM.

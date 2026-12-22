@@ -74,7 +74,7 @@ the wrong data on Windows Server 2025. See the
 5. To make a server that `proxmox/vms-linds.tf` defines, run:
 
    ```shell
-   terraform -chdir=proxmox apply -target=proxmox_virtual_environment_vm.linds_dc2
+   terraform -chdir=proxmox apply -target=module.linds_dc2
    terraform -chdir=proxmox output windows_bootstrap_addresses
    ```
 

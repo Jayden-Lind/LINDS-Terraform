@@ -112,173 +112,50 @@ resource "proxmox_virtual_environment_vm" "jd_dc" {
 
 # JD-DC-01 (1114): a domain controller and DNS server, cloned from the Windows
 # template. LINDS-Ansible prepares the clone (docs/windows).
+module "jd_dc_01" {
+  source = "./modules/windows-server"
 
-resource "proxmox_virtual_environment_vm" "jd_dc_01" {
-  name      = "JD-DC-01"
-  vm_id     = 1114
-  node_name = local.nodes.jd.name
+  name           = "JD-DC-01"
+  vm_id          = 1114
+  node_name      = local.nodes.jd.name
+  datastore_id   = local.datastores.jd
+  template_vm_id = local.windows_template_vm_id
 
-  # outputs.tf reads the DHCP address of the guest through the agent.
-  agent {
-    enabled = true
-  }
-
-  cpu {
-    type         = "host"
-    architecture = "x86_64"
-    cores        = 4
-    affinity     = local.jd_ccd[0]
-    flags        = concat(["-nested-virt"], local.guest_cpu_flags)
-  }
-
-  memory {
-    dedicated = 8192
-    floating  = 0 # ballooning off
-  }
-
-  bios = "ovmf"
-  # Pinned, as the template is: Windows notices when its chipset version moves.
-  machine = "pc-q35-11.0+pve2"
-  on_boot = true
-
-  # A change of an attribute must not restart the VM.
-  reboot_after_update = false
-
-  boot_order    = ["scsi0"]
-  scsi_hardware = "virtio-scsi-single"
-
-  # A Windows OS type gives the guest a hardware clock in local time.
-  operating_system {
-    type = "win11"
-  }
-
-  startup {
-    order    = "2" # before JD-FS-01
-    up_delay = "100"
-  }
-
-  clone {
-    vm_id = local.windows_template_vm_id
-  }
-
-  # Matches the template: a real EFI variable store with Secure Boot on.
-  efi_disk {
-    datastore_id      = local.datastores.jd
-    type              = "4m"
-    pre_enrolled_keys = true
-  }
-
-  # The disk of the template is 60 GB. Windows extends C: to this size on the
-  # first boot.
-  disk {
-    datastore_id = local.datastores.jd
-    interface    = "scsi0"
-    size         = 80
-    cache        = "none"
-    discard      = "on"
-    iothread     = true
-    ssd          = true
-  }
+  cores     = 4
+  cpu_flags = local.guest_cpu_flags
+  affinity  = local.jd_ccd[0]
+  memory    = 8192
+  disk_size = 80
 
   # Untagged on vmbr0, as the other JD servers: VLAN 50.
-  network_device {
-    bridge = "vmbr0"
-    model  = "virtio"
-    queues = 4
-  }
+  network_queues = 4
 
-  lifecycle {
-    # The clone source is only read at create time.
-    ignore_changes = [clone]
-  }
+  startup = { order = 2, up_delay = 100 } # before JD-FS-01
 }
 
 # JD-FS-01 (1113): the file server, cloned from the Windows template.
 #
-# NOTE: The data disk is not in this resource. `disk` is ignored, so Terraform
-# does not detach or resize it. LINDS-Ansible attaches it
-# (playbooks/windows/data-disk.yml).
+# NOTE: The data disk (NAS-SSD:vm-1113-disk-1) is not in Terraform.
+# LINDS-Ansible attaches it (playbooks/windows/data-disk.yml).
+module "jd_fs_01" {
+  source = "./modules/windows-server"
 
-resource "proxmox_virtual_environment_vm" "jd_fs_01" {
-  name      = "JD-FS-01"
-  vm_id     = 1113
-  node_name = local.nodes.jd.name
+  name           = "JD-FS-01"
+  vm_id          = 1113
+  node_name      = local.nodes.jd.name
+  datastore_id   = local.datastores.jd
+  template_vm_id = local.windows_template_vm_id
 
-  # outputs.tf reads the DHCP address of the guest through the agent.
-  agent {
-    enabled = true
-  }
+  cores     = 8
+  cpu_flags = local.guest_cpu_flags
+  affinity  = local.jd_ccd[7]
+  numa      = true
+  memory    = 16384
+  disk_size = 80
 
-  cpu {
-    type         = "host"
-    architecture = "x86_64"
-    cores        = 8
-    numa         = true
-    affinity     = local.jd_ccd[7]
-    # No nested virtualization.
-    flags = concat(["-nested-virt"], local.guest_cpu_flags)
-  }
+  network_queues = 8
 
-  memory {
-    dedicated = 16384
-    floating  = 0 # ballooning off
-  }
-
-  bios = "ovmf"
-  # Pinned, as the template is: Windows notices when its chipset version moves.
-  machine = "pc-q35-11.0+pve2"
-  on_boot = true
-
-  # A change of an attribute must not restart the VM.
-  reboot_after_update = false
-
-  boot_order    = ["scsi0"]
-  scsi_hardware = "virtio-scsi-single"
-
-  # A Windows OS type gives the guest a hardware clock in local time.
-  operating_system {
-    type = "win11"
-  }
-
-  startup {
-    order    = "3" # after JD-DC-01
-    up_delay = "60"
-  }
-
-  clone {
-    vm_id = local.windows_template_vm_id
-  }
-
-  # Matches the template: a real EFI variable store with Secure Boot on.
-  efi_disk {
-    datastore_id      = local.datastores.jd
-    type              = "4m"
-    pre_enrolled_keys = true
-  }
-
-  # The disk of the template is 60 GB. Windows extends C: to this size on the
-  # first boot.
-  disk {
-    datastore_id = local.datastores.jd
-    interface    = "scsi0"
-    size         = 80
-    cache        = "none"
-    discard      = "on"
-    iothread     = true
-    ssd          = true
-  }
-
-  # Untagged on vmbr0, as the other JD servers: VLAN 50.
-  network_device {
-    bridge = "vmbr0"
-    model  = "virtio"
-    queues = 8
-  }
-
-  lifecycle {
-    # The clone source is only read at create time.
-    ignore_changes = [clone, disk]
-  }
+  startup = { order = 3, up_delay = 60 } # after JD-DC-01
 }
 
 # JD-FS-01-old (1103): the file server that VM 1113 replaced. It is stopped,
@@ -525,8 +402,8 @@ resource "proxmox_virtual_environment_vm" "jd_torrent" {
 }
 
 # JD-Jump-01 (1112): the jump host, cloned from the Ubuntu template. It is on
-# the untagged LAN (`vlan_id = 0`, VLAN 50), as the Proxmox host is. The MAC
-# is fixed for a DHCP reservation.
+# the untagged LAN (`vlan_id = 0`, VLAN 50), as the Proxmox host is. The router
+# has no DHCP reservation for it: use its name, because the address can change.
 
 resource "proxmox_virtual_environment_vm" "jd_jump" {
   name      = "JD-Jump-01"
