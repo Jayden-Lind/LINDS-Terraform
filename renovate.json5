@@ -98,14 +98,13 @@
       ],
     },
     {
-      // Talos 1.14 refuses the machine config of Kubernetes 1.38 ("too new
-      // to be used with Talos 1.14.8"): the deploy of v1.38.0 failed at its
-      // first step on 2026-12-17, and nothing changed on the nodes.
+      // Talos 1.15 supports Kubernetes 1.33 to 1.38. Talos refuses the machine
+      // config of a newer minor, and the deploy then stops at its first step.
       // When talos_version moves to a new minor and all nodes run it, change
       // this limit to the newest Kubernetes minor in its support matrix.
       // Patch releases of the minor in use still get a pull request.
       matchDepNames: ["kubernetes"],
-      allowedVersions: "<1.38.0",
+      allowedVersions: "<1.39.0",
     },
     {
       // The root module and modules/talos-node must ask for the same
